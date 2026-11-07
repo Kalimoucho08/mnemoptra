@@ -1,0 +1,24 @@
+# Environnement de développement
+.venv/
+__pycache__/
+*.py[cod]
+node_modules/
+.pytest_cache/
+*.egg-info/
+build/
+dist/
+
+# Dossiers de travail (données, journaux, temporaires) : ils portent leur PROPRE
+# .gitignore (« tout ignorer, sauf .gitignore »). Ne pas les recouvrir ici : une
+# règle comme « data/* » empêcherait git de lire « data/.gitignore ».
+
+# Artefacts Windows / Office
+*Zone.Identifier
+~$*
+Thumbs.db
+desktop.ini
+
+# Réglages locaux et secrets — jamais versionnés
+.env
+.env.*
+*.key
