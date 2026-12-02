@@ -1,0 +1,1037 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sa mémoire</title>
+<style>
+  :root { --fond:#faf6ee; --carte:#fffdf9; --trait:#e8ddcc; --encre:#26211b; --doux:#6f6457;
+          --accent:#7a4b2a; --accent-clair:#f4e7d6; --alerte:#a3552a; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; min-height: 100%; background: var(--fond); color: var(--encre);
+    font-family: -apple-system, "Segoe UI", Roboto, sans-serif; font-size: 15px; line-height: 1.5; }
+  header.top { position: sticky; top: 0; z-index: 5; display: flex; align-items: center;
+    gap: 22px; padding: 13px 28px; background: rgba(255,253,249,.94);
+    -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);
+    border-bottom: 1px solid var(--trait); flex-wrap: wrap; }
+  .marque { font-family: Georgia, serif; font-size: 20px; letter-spacing: .01em; }
+  .resume { color: var(--doux); font-size: 13px; white-space: nowrap; overflow: hidden;
+    text-overflow: ellipsis; max-width: 46ch; }
+  header.top > * { flex-shrink: 0; }
+  .resume { flex-shrink: 1; }
+  .resume b { color: var(--alerte); font-weight: 600; }
+  nav.onglets { margin-left: auto; display: flex; gap: 4px; background: #f1e9db;
+    padding: 4px; border-radius: 13px; }
+  nav.onglets a { padding: 9px 15px; border-radius: 10px; color: var(--doux);
+    text-decoration: none; font-size: 13.5px; white-space: nowrap; }
+  nav.onglets a:hover { background: #e9dcc8; color: var(--encre); }
+  nav.onglets a.actif { background: #fffdf9; color: var(--encre);
+    box-shadow: 0 1px 2px rgba(60,40,20,.14); }
+  nav.onglets .n { color: var(--alerte); font-size: 12px; margin-left: 5px; }
+  .liens { display: flex; gap: 12px; margin-left: 4px; align-items: center; }
+  .liens a { color: var(--doux); font-size: 12.5px; text-decoration: none; }
+  .liens a:hover { color: var(--encre); }
+  main { padding: 26px 28px 70px; max-width: 1180px; margin: 0 auto; }
+  .vue { display: none; }
+  .vue.actif { display: block; }
+  h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .1em; color: var(--doux);
+    font-weight: 600; margin: 26px 0 10px; }
+  .cartes { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px; }
+  a.carte, div.carte { background: var(--carte); border: 1px solid var(--trait); border-radius: 16px;
+    padding: 18px 20px; text-decoration: none; color: inherit; display: block;
+    box-shadow: 0 1px 2px rgba(60,40,20,.04); }
+  a.carte:hover { border-color: #d9c9b2; box-shadow: 0 3px 10px rgba(60,40,20,.07); }
+  .carte .n { font-size: 31px; font-weight: 600; line-height: 1.05; letter-spacing: -.01em; }
+  .carte .l { color: var(--doux); font-size: 12.5px; margin-top: 4px; }
+  .carte.accent { border-color: #e3c7ab; background: #fdf4e8; }
+  .carte.accent .n { color: var(--alerte); }
+  .deux { display: grid; grid-template-columns: 1.1fr .9fr; gap: 22px; align-items: start;
+    margin-top: 22px; }
+  @media (max-width: 980px) { .deux { grid-template-columns: 1fr; } }
+  .bloc { background: var(--carte); border: 1px solid var(--trait); border-radius: 16px;
+    padding: 18px 20px; margin: 0 0 18px; }
+  .bloc .titre { font-size: 13.5px; font-weight: 600; }
+  .bloc .aide { color: var(--doux); font-size: 12.5px; margin: 3px 0 10px; }
+  .ligne { display: flex; gap: 14px; align-items: flex-start; padding: 11px 0;
+    border-top: 1px solid #f1e8da; }
+  .bloc .ligne:first-of-type { border-top: 0; }
+  .ligne .quand { color: var(--doux); font-size: 12px; min-width: 78px; padding-top: 3px; }
+  .ligne .dit { flex: 1; font-size: 14.5px; }
+  .ligne .dit .origine { display: block; color: var(--doux); font-size: 11.5px; margin-top: 3px; }
+  .gestes { display: flex; gap: 6px; flex-shrink: 0; }
+  .gestes button, button.petit { background: var(--accent-clair); border: 0; color: #6b3f22;
+    font-size: 12.5px; padding: 6px 12px; border-radius: 999px; cursor: pointer; }
+  .gestes button:hover, button.petit:hover { background: #eedcc4; }
+  button { font: inherit; background: var(--accent); color: #fff8ef; border: 0; border-radius: 999px;
+    padding: 10px 22px; font-size: 14px; cursor: pointer; }
+  button.second { background: none; color: var(--doux); border: 1px solid var(--trait); }
+  button.second:hover { color: var(--encre); border-color: #d9c9b2; }
+  .pied { display: flex; gap: 12px; align-items: center; margin-top: 16px; flex-wrap: wrap; }
+  .vide { color: var(--doux); font-size: 14px; padding: 6px 0 2px; }
+  .compte { color: var(--doux); font-size: 12.5px; margin: 4px 0 10px; }
+  .recherche { display: flex; gap: 14px; align-items: center; margin-bottom: 6px; flex-wrap: wrap; }
+  input.filtre { flex: 1; min-width: 220px; font: inherit; font-size: 14.5px; padding: 10px 14px;
+    border: 1px solid var(--trait); border-radius: 12px; background: var(--carte); color: var(--encre); }
+  input.filtre:focus { outline: none; border-color: #d9b993; box-shadow: 0 0 0 3px rgba(122,75,42,.07); }
+  .case { display: flex; gap: 7px; align-items: center; color: var(--doux); font-size: 13px; }
+  .edition { flex-basis: 100%; display: flex; flex-direction: column; gap: 8px; margin: 8px 0 4px; }
+  .edition textarea { min-height: 96px; }
+  .pied-edition { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .message-edition { color: var(--doux); font-size: 13px; }
+  .message-edition.refus { color: var(--alerte); font-weight: 600; }
+  .sujet { font-size: 12.5px; color: var(--doux); margin: 12px 0 2px; }
+  .documents { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 14px; }
+  .document { background: var(--carte); border: 1px solid var(--trait); border-radius: 14px;
+    padding: 14px 16px; text-decoration: none; color: inherit; display: block; }
+  .document:hover { border-color: #d9c9b2; box-shadow: 0 3px 10px rgba(60,40,20,.06); }
+  .document .t { font-size: 14.5px; }
+  .document .d { color: var(--doux); font-size: 12px; margin-top: 5px; }
+  .document .marque-bas { font-size: 11px; color: var(--doux); margin-top: 8px; }
+  textarea#editeur { width: 100%; min-height: 320px; resize: vertical; padding: 20px 22px;
+    border: 1px solid var(--trait); border-radius: 16px; background: var(--carte);
+    font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 13.5px; line-height: 1.65;
+    color: var(--encre); }
+  textarea#editeur:focus { outline: none; border-color: #d9b993; box-shadow: 0 0 0 3px rgba(122,75,42,.07); }
+  .entete-doc { display: flex; gap: 14px; align-items: center; margin-bottom: 12px; }
+  .entete-doc .nom { font-size: 14px; color: var(--doux); }
+  .note { background: var(--carte); border: 1px solid var(--trait); border-radius: 16px;
+    padding: 16px 18px; margin-top: 16px; font-size: 13.5px; color: #5d544a; }
+  .note .titre { color: var(--doux); text-transform: uppercase; letter-spacing: .08em;
+    font-size: 11px; }
+  .note .ligne { display: flex; flex-wrap: wrap; gap: 4px 18px; margin-top: 8px; border-top: 0; }
+  .note b { font-weight: 600; color: var(--encre); }
+  .note .gestes { display: flex; gap: 8px; margin-top: 10px; align-items: center; }
+  .note .perimee { color: var(--alerte); font-size: 12.5px; margin: 8px 0 0; }
+  .note select, .note input { font: inherit; font-size: 13px; padding: 5px 8px;
+    border: 1px solid var(--trait); border-radius: 8px; background: #fff; color: var(--encre); }
+  .note label { display: flex; flex-direction: column; gap: 3px; font-size: 11px; color: var(--doux); }
+  .note select, .note input { min-width: 90px; }
+  .souffle { color: var(--doux); font-size: 13px; margin: 0; }
+  #statut { position: fixed; left: 24px; bottom: 22px; z-index: 20; background: #2f2a24;
+    color: #fff8ef; font-size: 13px; padding: 10px 16px; border-radius: 12px; max-width: 60ch;
+    box-shadow: 0 6px 20px rgba(0,0,0,.18); opacity: 0; transition: opacity .2s; pointer-events: none; }
+  #statut.vu { opacity: 1; }
+  @media (max-width: 760px) {
+    header.top { padding: 10px 14px; gap: 10px; }
+    main { padding: 18px 14px 60px; }
+    nav.onglets { margin-left: 0; width: 100%; overflow-x: auto; }
+  }
+</style></head><body>
+<header class="top">
+  <div class="marque">Sa mémoire</div>
+  <div class="resume" id="chiffres"></div>
+  <nav class="onglets">
+    <a href="#aujourdhui" class="lien-vue" data-vue="aujourdhui">Aujourd'hui</a>
+    <a href="#relire" class="lien-vue" data-vue="relire">À relire<span class="n" id="n-relire"></span></a>
+    <a href="#faits" class="lien-vue" data-vue="faits">Les faits</a>
+    <a href="#docs" class="lien-vue" data-vue="docs">Les documents</a>
+  </nav>
+  <nav class="liens"><a href="/fil">le fil</a><a href="/miroir">le miroir</a></nav>
+</header>
+<main>
+  <section id="vue-aujourdhui" class="vue actif">
+    <div class="cartes" id="cartes"></div>
+    <div class="deux">
+      <div>
+        <h2>Ce qui t'attend</h2>
+        <div id="apercu-relire"></div>
+      </div>
+      <div>
+        <h2>Ce qu'il a retenu</h2>
+        <div id="derniers" class="bloc"><p class="vide">Chargement…</p></div>
+      </div>
+    </div>
+    <details id="poids-vivants" class="poids">
+      <summary>Ce qui monte, ce qui s'éloigne</summary>
+      <div id="poids-corps"><p class="vide">Chargement…</p></div>
+    </details>
+  </section>
+
+  <section id="vue-relire" class="vue">
+    <h2>À relire</h2>
+    <div id="verifier"></div>
+    <div class="pied"><button id="vu" type="button" class="second">j'ai tout vu</button></div>
+  </section>
+
+  <section id="vue-faits" class="vue">
+    <h2>Les faits</h2>
+    <div class="recherche">
+      <input id="filtre" class="filtre" type="search" placeholder="chercher dans les faits">
+      <label class="case"><input type="checkbox" id="voir-barres"> voir les barrés</label>
+    </div>
+    <div id="compte-faits" class="compte"></div>
+    <div id="faits" class="bloc"></div>
+    <div class="pied"><button id="plus" type="button" class="second">afficher 50 de plus</button></div>
+  </section>
+
+  <section id="vue-docs" class="vue">
+    <h2>Les documents</h2>
+    <p class="souffle">Ce qu'il a écrit, vécu, ou importé. Un document s'ouvre pour être lu et corrigé ;
+      rien ne s'efface, une ligne fausse se barre.</p>
+    <div id="sections"></div>
+  </section>
+
+  <section id="vue-doc" class="vue">
+    <div class="entete-doc">
+      <a href="#docs" class="second petit" style="padding:9px 16px;border-radius:999px;text-decoration:none">← les documents</a>
+      <span class="nom" id="nom-doc"></span>
+    </div>
+    <textarea id="editeur" placeholder="Choisis un document…"></textarea>
+    <div class="pied">
+      <button id="enregistrer" type="button">enregistrer</button>
+      <button id="recharger" type="button" class="second">recharger</button>
+    </div>
+    <div class="note" id="note"><p class="souffle">La note de ce document.</p></div>
+  </section>
+</main>
+<div id="statut"></div>
+<script>
+function el(nom, classe, texte) { var n = document.createElement(nom); if (classe) { n.className = classe; } if (texte !== undefined) { n.textContent = texte; } return n; }
+var cheminCourant = null;
+var ficheCourante = null;
+var modifie = false;
+var nomCourant = "";
+var grille = null;
+var noteUsage = null;
+var sectionsCourantes = [];
+var editeur = document.getElementById("editeur");
+var nomDoc = document.getElementById("nom-doc");
+var tousFaits = [];
+var faitsMontres = 50;
+var fiches = {};
+var relecture = null;          // le dernier /api/relire : la file et son aperçu
+var tableau = null;            // le dernier /api/tableau : les chiffres
+
+var minuteurStatut = null;
+function dire(texte) {
+  var zone = document.getElementById("statut");
+  zone.textContent = texte || "";
+  zone.classList.toggle("vu", !!texte);
+  if (minuteurStatut) { clearTimeout(minuteurStatut); }
+  if (texte) { minuteurStatut = setTimeout(function () { zone.classList.remove("vu"); }, 6000); }
+}
+
+function origine(fait) {
+  var trouve = /·\s\*([^*]+)\*/.exec(fait.ligne || "");
+  return trouve ? trouve[1] : "";
+}
+function evenement(fait) {
+  var trouve = /événement (\d{4}-\d{2}-\d{2})/.exec(fait.ligne || "");
+  return trouve ? trouve[1] : "";
+}
+
+function poster(route, charge) {
+  return fetch(route, { method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(charge) })
+    .then(function (r) { return r.json().then(function (d) { return { code: r.status, corps: d }; }); });
+}
+
+// Corriger une phrase se fait sur place, dans une zone large.
+function ouvrirEdition(fait, texte, ancre) {
+  var deja = document.querySelector(".edition");
+  if (deja) { deja.remove(); }
+  var boite = el("div", "edition");
+  var zone = el("textarea");
+  zone.value = texte;
+  var gestes = el("div", "pied-edition");
+  var garder = el("button", "", "garder la correction");
+  garder.type = "button";
+  var annuler = el("button", "second", "annuler");
+  annuler.type = "button";
+  var message = el("span", "message-edition");
+  gestes.appendChild(garder); gestes.appendChild(annuler); gestes.appendChild(message);
+  boite.appendChild(zone); boite.appendChild(gestes);
+  ancre.parentNode.appendChild(boite);
+  zone.focus();
+  zone.setSelectionRange(zone.value.length, zone.value.length);
+  annuler.addEventListener("click", function () { boite.remove(); });
+  garder.addEventListener("click", function () {
+    var nouveau = zone.value.trim();
+    if (!nouveau || nouveau === texte.trim()) { boite.remove(); return; }
+    message.textContent = "enregistrement…";
+    poster("/api/faits/corriger", { numero: fait.numero, texte: texte, nouveau: nouveau })
+      .then(function (reponse) {
+        if (reponse.corps && reponse.corps.faits) { afficherFaits(reponse.corps.faits); }
+        chargerRelire();
+        if (reponse.code === 200) {
+          boite.remove();
+          rafraichirTout();
+          dire("corrigé : l'ancienne ligne est barrée, la nouvelle est en place");
+        } else {
+          message.textContent = (reponse.corps && reponse.corps.erreur) || "correction refusée";
+          message.className = "message-edition refus";
+        }
+      })
+      .catch(function () {
+        message.textContent = "le serveur n'a pas répondu";
+        message.className = "message-edition refus";
+      });
+  });
+}
+
+function gestesFait(fait, texteAttendu) {
+  var gestes = el("span", "gestes");
+  var texte = texteAttendu || fait.texte;
+  function envoyer(route, charge, apres) {
+    poster(route, charge).then(function (reponse) {
+      if (reponse.corps && reponse.corps.faits) { afficherFaits(reponse.corps.faits); }
+      rafraichirTout();
+      dire(apres(reponse.corps, reponse.code));
+    }).catch(function () { dire("le serveur n'a pas répondu"); });
+  }
+  if (!fait.annule) {
+    var corriger = el("button", "", "corriger");
+    corriger.type = "button";
+    corriger.addEventListener("click", function () { ouvrirEdition(fait, texte, gestes); });
+    gestes.appendChild(corriger);
+    var barrer = el("button", "", "barrer");
+    barrer.type = "button";
+    barrer.addEventListener("click", function () {
+      envoyer("/api/faits/annuler", { numero: fait.numero, texte: texte }, function (corps, code) {
+        return code === 200 ? "barré : la ligne reste, datée"
+                            : ((corps && corps.erreur) || "barre refusé");
+      });
+    });
+    gestes.appendChild(barrer);
+  } else {
+    var retablir = el("button", "", "rétablir");
+    retablir.type = "button";
+    retablir.addEventListener("click", function () {
+      envoyer("/api/faits/retablir", { numero: fait.numero, texte: texte }, function (corps, code) {
+        return code === 200 ? "rétabli" : ((corps && corps.erreur) || "cette ligne ne peut pas être rétablie");
+      });
+    });
+    gestes.appendChild(retablir);
+  }
+  return gestes;
+}
+
+function ligneFait(fait, avecDetail) {
+  var ligne = el("div", "ligne" + (fait.annule ? " barre" : ""));
+  ligne.appendChild(el("span", "quand", fait.date || ""));
+  var dit = el("span", "dit", fait.texte);
+  if (avecDetail) {
+    var detail = [origine(fait), evenement(fait) ? "événement du " + evenement(fait) : ""]
+      .filter(Boolean).join(" · ");
+    if (detail) { dit.appendChild(el("span", "origine", detail)); }
+  }
+  ligne.appendChild(dit);
+  ligne.appendChild(gestesFait(fait));
+  return ligne;
+}
+
+function carte(nombre, libelle, lien, accent) {
+  var a = el("a", "carte" + (accent ? " accent" : ""));
+  a.href = lien;
+  a.appendChild(el("div", "n", String(nombre)));
+  a.appendChild(el("div", "l", libelle));
+  return a;
+}
+
+function afficherCartes(d) {
+  tableau = d || {};
+  var zone = document.getElementById("cartes");
+  zone.innerHTML = "";
+  var faits = (d.faits || {});
+  var fichiers = (d.fichiers || {});
+  var aRelire = (d.a_relire || {});
+  zone.appendChild(carte(faits.vivants || 0, "faits vivants" + ((faits.barres || 0) ? " · " + faits.barres + " barrés" : ""), "#faits"));
+  zone.appendChild(carte(aRelire.total || 0, "à relire", "#relire", true));
+  zone.appendChild(carte(fichiers["memoire-episodique"] || 0, "souvenirs", "#docs"));
+  zone.appendChild(carte(fichiers["memoire-conversations"] || 0, "conversations closes", "#docs"));
+  var vivants = (faits.vivants || 0);
+  var depuis = (faits.depuis_la_derniere_visite || 0);
+  document.getElementById("chiffres").textContent =
+    vivants + " faits · " + (aRelire.total || 0) + " à relire"
+    + (fichiers["memoire-episodique"] ? " · " + fichiers["memoire-episodique"] + " souvenirs" : "")
+    + (depuis ? " · " + depuis + " nouveaux" : "");
+  document.getElementById("n-relire").textContent = (aRelire.total || 0) ? " " + aRelire.total : "";
+  afficherApercu();
+}
+
+function afficherApercu() {
+  var zone = document.getElementById("apercu-relire");
+  zone.innerHTML = "";
+  if (!relecture) { zone.appendChild(el("div", "bloc", "")); zone.firstChild.appendChild(el("p", "vide", "Chargement…")); return; }
+  var controle = relecture.controle || {};
+  var ecarts = (controle.ecarts || []).filter(function (e) { return e.type !== "variante"; });
+  var ages = controle.ages_incoherents || [];
+  var nouveaux = relecture.nouveaux || [];
+  var delicats = relecture.delicats || [];
+  var total = ecarts.length + ages.length + (relecture.nouveaux_total || 0) + delicats.length;
+  var bloc = el("div", "bloc");
+  if (!total) {
+    bloc.appendChild(el("p", "vide", "Rien à relire : la mémoire est d'accord avec elle-même."));
+    zone.appendChild(bloc);
+    return;
+  }
+  var groupes = [
+    ["", "se contredisent", ecarts.length],
+    ["", "âge impossible à sa date", ages.length],
+    ["", "entrés depuis ta dernière visite", relecture.nouveaux_total || 0],
+    ["", "faits délicats", delicats.length],
+  ];
+  groupes.forEach(function (g) {
+    if (!g[2]) { return; }
+    var ligne = el("div", "ligne");
+    ligne.appendChild(el("span", "quand", String(g[2])));
+    ligne.appendChild(el("span", "dit", g[1]));
+    bloc.appendChild(ligne);
+  });
+  var pied = el("div", "pied");
+  var tout = el("a", "", "tout relire");
+  tout.href = "#relire";
+  tout.className = "petit";
+  tout.style.textDecoration = "none";
+  pied.appendChild(tout);
+  bloc.appendChild(pied);
+  zone.appendChild(bloc);
+}
+
+function afficherDerniers() {
+  var zone = document.getElementById("derniers");
+  zone.innerHTML = "";
+  var vivants = tousFaits.filter(function (f) { return !f.annule; });
+  if (!vivants.length) { zone.appendChild(el("p", "vide", "Rien pour l'instant.")); return; }
+  vivants.slice(-6).reverse().forEach(function (fait) { zone.appendChild(ligneFait(fait, false)); });
+  var pied = el("div", "pied");
+  var tous = el("a", "", "tous les faits");
+  tous.href = "#faits";
+  tous.className = "petit";
+  tous.style.textDecoration = "none";
+  pied.appendChild(tous);
+  zone.appendChild(pied);
+}
+
+function afficherFaits(faits) {
+  tousFaits = faits || [];
+  rendreFaits();
+  afficherDerniers();
+}
+
+function rendreFaits() {
+  var zone = document.getElementById("faits");
+  var filtre = (document.getElementById("filtre").value || "").toLowerCase();
+  var voirBarres = document.getElementById("voir-barres").checked;
+  zone.innerHTML = "";
+  var liste = tousFaits.filter(function (fait) {
+    if (fait.annule && !voirBarres) { return false; }
+    if (!filtre) { return true; }
+    return (fait.texte + " " + (fait.date || "") + " " + origine(fait))
+      .toLowerCase().indexOf(filtre) >= 0;
+  });
+  liste = liste.slice().reverse();
+  var vivants = tousFaits.filter(function (fait) { return !fait.annule; }).length;
+  var barres = tousFaits.length - vivants;
+  document.getElementById("compte-faits").textContent =
+    vivants + (vivants > 1 ? " faits vivants" : " fait vivant")
+    + (barres ? " · " + barres + (barres > 1 ? " barrés" : " barré") : "")
+    + (filtre || voirBarres ? " · " + liste.length + " affichés" : "");
+  document.getElementById("plus").style.display = liste.length > faitsMontres ? "" : "none";
+  if (!liste.length) {
+    zone.appendChild(el("p", "vide", filtre ? "Aucun fait ne contient « " + filtre + " »." : "Rien pour l'instant."));
+    return;
+  }
+  liste.slice(0, faitsMontres).forEach(function (fait) { zone.appendChild(ligneFait(fait, true)); });
+}
+
+function chargerRelire() {
+  return fetch("/api/relire").then(function (r) { return r.json(); })
+    .then(function (d) { relecture = d; afficherVerifier(d); afficherApercu(); })
+    .catch(function () { dire("la relecture n'a pas répondu"); });
+}
+function rechargerVerifier() { chargerRelire(); }
+
+// Un groupe long ne noie pas la page : on montre vingt lignes, le reste attend
+// un clic (128 faits delicats d'un coup, c'est illisible).
+function listeLimitee(conteneur, elements, limite) {
+  elements.slice(0, limite).forEach(function (e) { conteneur.appendChild(e); });
+  var reste = elements.slice(limite);
+  if (!reste.length) { return; }
+  var cache = el("div", "");
+  cache.style.display = "none";
+  reste.forEach(function (e) { cache.appendChild(e); });
+  var bouton = el("button", "second petit", "voir les " + reste.length + " autres");
+  bouton.type = "button";
+  bouton.style.marginTop = "10px";
+  bouton.addEventListener("click", function () { cache.style.display = ""; bouton.remove(); });
+  conteneur.appendChild(cache);
+  conteneur.appendChild(bouton);
+}
+
+function afficherVerifier(donnees) {
+  donnees = donnees || {};
+  var controle = donnees.controle || {};
+  var ecarts = (controle.ecarts || []).filter(function (e) { return e.type !== "variante"; });
+  var ages = controle.ages_incoherents || [];
+  var nouveaux = donnees.nouveaux || [];
+  var nouveauxTotal = donnees.nouveaux_total || nouveaux.length;
+  var delicats = donnees.delicats || [];
+  var zone = document.getElementById("verifier");
+  zone.innerHTML = "";
+  var total = ecarts.length + ages.length + nouveauxTotal + delicats.length;
+  document.getElementById("n-relire").textContent = total ? " " + total : "";
+  document.getElementById("vu").style.display = total ? "" : "none";
+  if (!total) {
+    var vide = el("div", "bloc");
+    vide.appendChild(el("p", "vide", "Rien à relire : la mémoire est d'accord avec elle-même."));
+    zone.appendChild(vide);
+    return;
+  }
+
+  function bloc(titre, aide) {
+    var b = el("div", "bloc");
+    b.appendChild(el("div", "titre", titre));
+    if (aide) { b.appendChild(el("p", "aide", aide)); }
+    zone.appendChild(b);
+    return b;
+  }
+
+  if (ecarts.length) {
+    var b1 = bloc("Elles ne peuvent pas être vraies ensemble (" + ecarts.length + ")",
+      "Barre celle qui est fausse, ou corrige-la. La ligne reste lisible, barrée et datée.");
+    ecarts.forEach(function (ecart) {
+      b1.appendChild(el("div", "sujet", ecart.sujet + " — "
+        + (ecart.attribut === "age" ? "âge" : ecart.attribut)));
+      ecart.valeurs.forEach(function (valeur) {
+        var fait = (valeur.faits || [])[0] || {};
+        if (fait.numero === undefined) { return; }
+        var ligne = el("div", "ligne");
+        ligne.appendChild(el("span", "quand", fait.date || ""));
+        ligne.appendChild(el("span", "dit", valeur.dit || ("« " + valeur.valeur + " »")));
+        ligne.appendChild(gestesFait({ numero: fait.numero, annule: false },
+                                     valeur.texte || valeur.dit || ""));
+        b1.appendChild(ligne);
+      });
+    });
+  }
+
+  if (ages.length) {
+    var b2 = bloc("Un âge impossible à sa date (" + ages.length + ")",
+      "D'après la date de naissance, l'âge annoncé ne tient pas. Barre la ligne, ou corrige-la.");
+    ages.forEach(function (age) {
+      var ligne = el("div", "ligne");
+      ligne.appendChild(el("span", "quand", age.quand || ""));
+      ligne.appendChild(el("span", "dit", "dit « " + age.dit + " ans » alors qu'il en avait "
+        + age.attendu + " : " + (age.texte || "")));
+      ligne.appendChild(gestesFait({ numero: age.numero, annule: false }, age.texte || ""));
+      b2.appendChild(ligne);
+    });
+  }
+
+  if (nouveauxTotal) {
+    var b3 = bloc("Entrés depuis ta dernière visite (" + nouveauxTotal + ")",
+      "Ce que la mémoire a retenu de vos conversations. Garde, corrige, ou barre.");
+    listeLimitee(b3, nouveaux.map(function (fait) { return ligneFait(fait, true); }), 20);
+  }
+
+  if (delicats.length) {
+    var b4 = bloc("Faits délicats (" + delicats.length + ")",
+      "Deuil, couple, santé : ces phrases méritent ton regard. Barre ce qui déplaît.");
+    var lignes = delicats.map(function (fait) {
+      var ligne = el("div", "ligne");
+      ligne.appendChild(el("span", "dit", fait.fait + (fait.quand ? " (" + fait.quand + ")" : "")));
+      if (fait.citation) {
+        ligne.appendChild(el("span", "quand", "« " + fait.citation.slice(0, 120) + " »"));
+      }
+      if (fait.numero !== undefined) {
+        ligne.appendChild(gestesFait({ numero: fait.numero, annule: false }, fait.fait));
+      }
+      return ligne;
+    });
+    listeLimitee(b4, lignes, 20);
+  }
+}
+
+function ouvrir(f, lien) {
+  if (modifie && !window.confirm("Des modifications ne sont pas enregistrées. Les abandonner ?")) {
+    return;
+  }
+  var adresse = "#doc=" + encodeURIComponent(f.chemin);
+  if (location.hash === adresse) { chargerDoc(f.chemin); } else { location.hash = adresse; }
+}
+
+function chargerDoc(chemin) {
+  var f = fiches[chemin];
+  if (!f) { dire("document introuvable"); return; }
+  cheminCourant = f.chemin;
+  ficheCourante = f;
+  modifie = false;
+  sectionsCourantes = f.sections_notes || [];
+  nomCourant = f.chemin.split("/").slice(-1)[0];
+  nomDoc.textContent = nomCourant;
+  dire("");
+  afficherNote(f.note, f.usage);
+  if (f.note_perimee) {
+    document.getElementById("note").appendChild(
+      el("p", "perimee", "Ce texte a changé depuis sa note : la note parle de l'ancienne version."));
+  }
+  fetch("/api/memoire/texte?chemin=" + encodeURIComponent(f.chemin))
+    .then(function (r) { return r.json(); })
+    .then(function (d) { editeur.value = d.texte || ""; })
+    .catch(function () { dire("fichier illisible"); });
+  afficherTraits(f.chemin === "memoire-vivante/personnage-traits.md");
+  afficherCatalogue(f.chemin === "memoire-vivante/catalogue.md");
+}
+
+function afficherSections(sections) {
+  var zone = document.getElementById("sections");
+  zone.innerHTML = "";
+  var noms = { "memoire-vivante": "Ses notes",
+               "memoire": "Ce qu'il sait de toi",
+               "memoire-episodique": "Vos souvenirs",
+               "memoire-etendue-fiches": "Les fiches étendues",
+               "memoire-etendue-conversations": "Conversations importées de Perplexity" };
+  sections.forEach(function (section) {
+    if (!section.fichiers.length) { return; }
+    zone.appendChild(el("h2", "", noms[section.dossier] || section.dossier));
+    var grille = el("div", "documents");
+    section.fichiers.forEach(function (f) {
+      var lien = el("a", "document");
+      lien.href = "#doc=" + encodeURIComponent(f.chemin);
+      lien.appendChild(el("div", "t", f.titre));
+      if (f.date) { lien.appendChild(el("div", "d", f.date)); }
+      var note = f.note || {};
+      var marques = [];
+      if (note.fiabilite) { marques.push(note.fiabilite); }
+      if (note.theme) { marques.push(note.theme); }
+      if (marques.length) { lien.appendChild(el("div", "marque-bas", marques.join(" · "))); }
+      lien.addEventListener("click", function (ev) { ev.preventDefault(); ouvrir(f, lien); });
+      grille.appendChild(lien);
+    });
+    zone.appendChild(grille);
+  });
+}
+
+// Les traits de sa voix : ce que la machine a remarqué de sa façon de parler,
+// une ligne, un bouton. Ce qu'il retire ici disparaît de ce que Mnemoptra lit.
+var zoneTraits = null;
+
+function afficherTraits(oui) {
+  if (zoneTraits) { zoneTraits.remove(); zoneTraits = null; }
+  if (!oui) { return; }
+  fetch("/api/traits")
+    .then(function (r) { return r.json(); })
+    .then(function (d) {
+      var bloc = el("div", "traits");
+      bloc.appendChild(el("h3", "", "Ce que j'ai remarqué de ta façon de parler"));
+      var traitsLus = d.traits || [];
+      if (!traitsLus.length) {
+        bloc.appendChild(el("p", "vide", "Rien encore : il n'a pas eu assez d'échanges à relire."));
+      }
+      traitsLus.forEach(function (trait) {
+        var ligne = el("div", "ligne");
+        ligne.appendChild(el("span", "dit", trait.texte));
+        var bouton = el("button", "geste", "retirer");
+        bouton.type = "button";
+        bouton.addEventListener("click", function () {
+          fetch("/api/traits/retirer", { method: "POST",
+                                         headers: { "Content-Type": "application/json" },
+                                         body: JSON.stringify({ numero: trait.numero }) })
+            .then(function (r) { return r.json(); })
+            .then(function () { modifie = false; chargerDoc(cheminCourant); })
+            .catch(function () { dire("retrait impossible"); });
+        });
+        ligne.appendChild(bouton);
+        bloc.appendChild(ligne);
+      });
+      editeur.parentNode.insertBefore(bloc, editeur.nextSibling);
+      zoneTraits = bloc;
+    })
+    .catch(function () { dire("traits illisibles"); });
+}
+
+// Ce qui est daté : les faits qui ont une date, un par ligne, avec leur bouton.
+// C'est ce que Mnemoptra a sous les yeux à chaque réponse, et qu'il ne faut pas
+// laisser mentir : un fait faux se retire d'un clic, et il disparaît de ce qu'il lit.
+var zoneCatalogue = null;
+
+function afficherCatalogue(oui) {
+  if (zoneCatalogue) { zoneCatalogue.remove(); zoneCatalogue = null; }
+  if (!oui) { return; }
+  fetch("/api/catalogue")
+    .then(function (r) { return r.json(); })
+    .then(function (d) { dessinerCatalogue(d.faits || []); })
+    .catch(function () { dire("faits datés illisibles"); });
+}
+
+function dessinerCatalogue(faits) {
+  if (zoneCatalogue) { zoneCatalogue.remove(); }
+  var bloc = el("div", "traits");
+  bloc.appendChild(el("h3", "", "Ce qui est daté"));
+  bloc.appendChild(el("p", "vide", "Ce qui a une date et qu'il ne doit pas oublier. "
+                                  + "Une ligne fausse se retire ici."));
+  if (!faits.length) {
+    bloc.appendChild(el("p", "vide", "Rien pour l'instant."));
+  }
+  faits.forEach(function (fait) {
+    var ligne = el("div", "ligne");
+    ligne.appendChild(el("span", "dit", fait.date
+      + (fait.heure ? ", " + fait.heure : "")
+      + (fait.sujet ? " · " + fait.sujet : "") + " — " + fait.fait));
+    var bouton = el("button", "geste", "retirer");
+    bouton.type = "button";
+    bouton.addEventListener("click", function () {
+      fetch("/api/catalogue/retirer", { method: "POST",
+                                        headers: { "Content-Type": "application/json" },
+                                        body: JSON.stringify({ numero: fait.numero }) })
+        .then(function (r) { return r.json(); })
+        .then(function (e) {
+          if (e.erreur) { dire(e.erreur); return; }
+          dessinerCatalogue(e.faits || []);
+          modifie = false;
+        })
+        .catch(function () { dire("retrait impossible"); });
+    });
+    ligne.appendChild(bouton);
+    bloc.appendChild(ligne);
+  });
+  // L'ajout à la main : une date, une heure, une personne, le fait.
+  var form = el("div", "ligne");
+  var champs = {};
+  [["date", "2026-11-04", 10], ["heure", "8 h", 6], ["sujet", "Olivier", 10],
+   ["fait", "ce qu'il y a à faire", 30]].forEach(function (c) {
+    var champ = document.createElement("input");
+    champ.type = "text";
+    champ.placeholder = c[1];
+    champ.size = c[2];
+    champs[c[0]] = champ;
+    form.appendChild(champ);
+  });
+  var ajout = el("button", "geste", "ajouter");
+  ajout.type = "button";
+  ajout.addEventListener("click", function () {
+    fetch("/api/catalogue/ajouter", { method: "POST",
+                                      headers: { "Content-Type": "application/json" },
+                                      body: JSON.stringify({ date: champs.date.value.trim(),
+                                                             heure: champs.heure.value.trim(),
+                                                             sujet: champs.sujet.value.trim(),
+                                                             fait: champs.fait.value.trim() }) })
+      .then(function (r) { return r.json(); })
+      .then(function (e) {
+        if (e.erreur) { dire(e.erreur); return; }
+        dessinerCatalogue(e.faits || []);
+        Object.keys(champs).forEach(function (nom) { champs[nom].value = ""; });
+      })
+      .catch(function () { dire("ajout impossible"); });
+  });
+  form.appendChild(ajout);
+  bloc.appendChild(form);
+  editeur.parentNode.insertBefore(bloc, editeur.nextSibling);
+  zoneCatalogue = bloc;
+}
+
+function enregistrer() {
+  if (!cheminCourant) { dire("aucun fichier ouvert"); return; }
+  dire("enregistrement…");
+  fetch("/api/memoire/ecrire", { method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ chemin: cheminCourant, texte: editeur.value }) })
+    .then(function (r) { return r.json(); })
+    .then(function (d) {
+      if (d.ok) {
+        modifie = false;
+        rafraichirTout();
+        dire(d.change ? "enregistré, l'ancienne version est gardée" : "rien à changer");
+      }
+      else { dire(d.erreur || "refusé"); }
+    })
+    .catch(function () { dire("le serveur n'a pas répondu"); });
+}
+
+function montrerVue(nom) {
+  document.querySelectorAll(".vue").forEach(function (v) { v.classList.remove("actif"); });
+  var cible = document.getElementById("vue-" + nom);
+  if (cible) { cible.classList.add("actif"); }
+  document.querySelectorAll(".lien-vue").forEach(function (a) {
+    a.classList.toggle("actif", a.getAttribute("data-vue") === nom);
+  });
+}
+
+function router() {
+  var adresse = (location.hash || "#aujourdhui").slice(1);
+  if (adresse.indexOf("doc=") === 0) { chargerDoc(decodeURIComponent(adresse.slice(4))); montrerVue("doc"); return; }
+  if (adresse === "relire" || adresse === "faits" || adresse === "docs") { montrerVue(adresse); return; }
+  montrerVue("aujourdhui");
+}
+
+document.getElementById("enregistrer").addEventListener("click", enregistrer);
+editeur.addEventListener("input", function () {
+  if (!cheminCourant) { return; }
+  modifie = true;
+  dire(nomCourant + " · modifié — non enregistré");
+});
+document.addEventListener("keydown", function (ev) {
+  if ((ev.ctrlKey || ev.metaKey) && String(ev.key).toLowerCase() === "s") { ev.preventDefault(); enregistrer(); }
+});
+window.addEventListener("beforeunload", function (ev) {
+  if (!modifie) { return undefined; }
+  ev.preventDefault(); ev.returnValue = ""; return "";
+});
+document.getElementById("recharger").addEventListener("click", function () {
+  if (ficheCourante) { chargerDoc(ficheCourante.chemin); }
+});
+document.getElementById("filtre").addEventListener("input", rendreFaits);
+document.getElementById("voir-barres").addEventListener("change", rendreFaits);
+document.getElementById("plus").addEventListener("click", function () { faitsMontres += 50; rendreFaits(); });
+document.getElementById("vu").addEventListener("click", function () {
+  fetch("/api/visite", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" })
+    .then(function (r) { return r.json(); })
+    .then(function () { dire("c'est noté : les prochains seront neufs"); rafraichirTout(); })
+    .catch(function () { dire("le serveur n'a pas répondu"); });
+});
+window.addEventListener("hashchange", router);
+
+function chiffres() {
+  fetch("/api/tableau").then(function (r) { return r.json(); })
+    .then(function (d) { afficherCartes(d); })
+    .catch(function () { dire("les chiffres n'ont pas répondu"); });
+}
+
+chiffres();
+chargerRelire();
+
+// Ce qui monte, ce qui s'éloigne (note §13) : lecture seule, replié par défaut.
+function afficherPoids(poids) {
+  var boite = document.getElementById("poids-corps");
+  if (!boite) { return; }
+  boite.innerHTML = "";
+  var mot = document.createElement("p");
+  mot.className = "vide";
+  if (!poids || !poids.acces || !poids.acces.actif) {
+    mot.textContent = "Le mécanisme des poids est éteint.";
+    boite.appendChild(mot);
+    return;
+  }
+  mot.textContent = (poids.acces.documents || 0) + " souvenirs suivis · " +
+    (poids.charge.charges || 0) + " chargés" +
+    (poids.consolidables ? " · " + poids.consolidables + " prêts à devenir des faits" : "");
+  boite.appendChild(mot);
+  [["Ce qui monte", poids.montes], ["Ce qui s'éloigne", poids.eloignes]].forEach(function (bloc) {
+    if (!bloc[1] || !bloc[1].length) { return; }
+    var titre = document.createElement("h3");
+    titre.textContent = bloc[0];
+    boite.appendChild(titre);
+    var liste = document.createElement("ul");
+    bloc[1].forEach(function (element) {
+      var item = document.createElement("li");
+      var texte = (element.titre || element.chemin) + " — accès ×" +
+        String(element.acces).replace(".", ",");
+      if (element.raison) { texte += " · " + element.raison; }
+      if (element.charge) { texte += " · charge +" + String(element.charge).replace(".", ","); }
+      item.textContent = texte;
+      liste.appendChild(item);
+    });
+    boite.appendChild(liste);
+  });
+}
+
+function chargerMemoire() {
+  return fetch("/api/memoire").then(function (r) { return r.json(); }).then(function (d) {
+    grille = d.grille;
+    fiches = {};
+    (d.sections || []).forEach(function (section) {
+      (section.fichiers || []).forEach(function (f) { fiches[f.chemin] = f; });
+    });
+    afficherPoids(d.poids_vivants);
+    afficherFaits(d.faits || []);
+    afficherSections(d.sections || []);
+    // La fiche ouverte se met à jour (note, sections) sans écraser ce qui est tapé.
+    if (cheminCourant && fiches[cheminCourant] && !modifie) {
+      ficheCourante = fiches[cheminCourant];
+      sectionsCourantes = ficheCourante.sections_notes || [];
+      afficherNote(ficheCourante.note, ficheCourante.usage);
+    }
+  }).catch(function () { dire("mémoire illisible"); });
+}
+
+// Un geste enregistré se voit tout de suite : les chiffres, la file, les faits et
+// les documents sont relus, sans recharger la page ni relancer le serveur.
+function rafraichirTout() {
+  chiffres();
+  chargerRelire();
+  return chargerMemoire();
+}
+
+chargerMemoire().then(function () {
+  router();
+  var voulu = new URLSearchParams(window.location.search).get("f");
+  if (voulu && fiches[voulu]) { ouvrir(fiches[voulu], null); }
+});
+
+
+// --- les notes : la grille, le formulaire, l'affichage ---
+function allerSection(nom) {
+  var texte = editeur.value || "";
+  var index = texte.indexOf("## " + nom);
+  if (index < 0) { index = texte.indexOf("### " + nom); }
+  if (index < 0) { index = texte.indexOf(nom); }
+  if (index < 0) { return; }
+  var ligne = texte.slice(0, index).split("\n").length;
+  var hauteur = parseFloat(window.getComputedStyle(editeur).lineHeight) || 20;
+  editeur.scrollTop = Math.max(0, ligne * hauteur - 60);
+  editeur.focus();
+}
+
+function morceau(ligne, nom, valeur) {
+  if (valeur === undefined || valeur === null || valeur === "") { return; }
+  var span = el("span", "", nom + " : ");
+  span.appendChild(el("b", "", String(valeur)));
+  ligne.appendChild(span);
+}
+
+function libelle(famille, valeur) {
+  if (!grille || !grille.affichage || !grille.affichage[famille]) { return valeur; }
+  return grille.affichage[famille][String(valeur)] || valeur;
+}
+
+function blocNote(note, usage, titre) {
+  var bloc = el("div");
+  bloc.appendChild(el("div", "titre", titre));
+  var ligne = el("div", "ligne");
+  morceau(ligne, "thème", note.theme);
+  morceau(ligne, "couleur", note.valence);
+  morceau(ligne, "émotion", note.emotion);
+  morceau(ligne, "intensité", note.intensite ? note.intensite + " / 5" : "");
+  morceau(ligne, "délicatesse", note.delicatesse ? note.delicatesse + " / 3 — " + libelle("delicatesse", note.delicatesse) : "");
+  morceau(ligne, "statut", libelle("statut", note.statut));
+  morceau(ligne, "fiabilité", libelle("fiabilite", note.fiabilite));
+  morceau(ligne, "quand", note.quand ? note.quand + " (date de l'événement)" : "");
+  morceau(ligne, "personnes", (note.personnes || []).join(", "));
+  if (usage && usage.rappels) {
+    morceau(ligne, "rappels", usage.rappels + (usage.dernier_rappel ? " · dernier " + usage.dernier_rappel.slice(0, 10) : ""));
+  }
+  bloc.appendChild(ligne);
+  if (note.note_le) {
+    bloc.appendChild(el("p", "souffle", "notée le " + note.note_le + (note.par === "moi" ? ", par toi" : ", par le modèle")
+      + (note.portee === "section" ? " · note de section" : "")));
+  }
+  return bloc;
+}
+
+function afficherNote(note, usage) {
+  var zone = document.getElementById("note");
+  zone.innerHTML = "";
+  noteUsage = usage || null;
+  if (!note) {
+    zone.appendChild(el("div", "titre", "la note"));
+    zone.appendChild(el("p", "souffle", "Ce fichier n'est pas encore noté."));
+    return;
+  }
+  var gestes = el("div", "gestes");
+  if (!note.calculee) {
+    var corriger = el("button", "second mini",
+      sectionsCourantes.length ? "corriger la note de la fiche" : "corriger la note");
+    corriger.type = "button";
+    corriger.addEventListener("click", function () { formulaireNote(note); });
+    gestes.appendChild(corriger);
+    if (note.fiabilite !== "relu" && note.fiabilite !== "corrige") {
+      var relu = el("button", "second mini", "marquer relu");
+      relu.type = "button";
+      relu.addEventListener("click", function () { envoyerNote({ fiabilite: "relu" }, true); });
+      gestes.appendChild(relu);
+    }
+  }
+  if (sectionsCourantes.length) {
+    // Ce qui compte, c'est le passage. La note de la page entière n'est
+    // qu'une moyenne de classement, et on le dit : une fiche qui parle du
+    // père et de la voiture ne se juge pas d'un seul chiffre.
+    zone.appendChild(el("div", "titre", "les notes, passage par passage"));
+    var listeSections = el("div", "ligne");
+    sectionsCourantes.forEach(function (section) {
+      var bouton = el("button", "second mini",
+        section.section + " — " + (section.theme || "") + " · i" + section.intensite
+        + " · d" + section.delicatesse);
+      bouton.type = "button";
+      bouton.title = "intensité " + section.intensite + " / 5, délicatesse " + section.delicatesse
+        + " / 3 — cliquer pour aller au passage";
+      bouton.addEventListener("click", function () { allerSection(section.section); });
+      listeSections.appendChild(bouton);
+    });
+    zone.appendChild(listeSections);
+    zone.appendChild(blocNote(note, usage,
+      "la fiche entière — une moyenne pour le classement, pas un jugement sur chaque fait"));
+  } else {
+    zone.appendChild(blocNote(note, usage, note.calculee ? "marques calculées, pas une note" : "la note"));
+  }
+  if (!note.calculee) { zone.appendChild(gestes); }
+}
+
+function choisir(options, valeur, libelles) {
+  var select = el("select");
+  options.forEach(function (option) {
+    var texte = (libelles && libelles[String(option)]) || String(option);
+    var op = el("option", "", texte);
+    op.value = option;
+    if (String(option) === String(valeur)) { op.selected = true; }
+    select.appendChild(op);
+  });
+  return select;
+}
+
+function champ(nom, controle) {
+  var label = el("label");
+  label.appendChild(el("span", "", nom));
+  label.appendChild(controle);
+  return label;
+}
+
+function formulaireNote(note) {
+  var zone = document.getElementById("note");
+  zone.innerHTML = "";
+  zone.appendChild(el("div", "titre", "corriger la note"));
+  var ligne = el("div", "ligne");
+  var valence = choisir(grille.valences, note.valence);
+  var intensite = choisir(["1", "2", "3", "4", "5"], String(note.intensite || ""), grille.intensites);
+  var delicatesse = choisir(["1", "2", "3"], String(note.delicatesse || ""), grille.delicatesses);
+  var theme = choisir(grille.themes, note.theme);
+  var statut = choisir(grille.statuts, note.statut, grille.affichage.statut);
+  var fiabilite = choisir(grille.fiabilites, note.fiabilite, grille.affichage.fiabilite);
+  var quand = el("input");
+  quand.value = note.quand || "";
+  quand.size = 10;
+  quand.placeholder = "AAAA-MM";
+  var personnes = el("input");
+  personnes.value = (note.personnes || []).join(", ");
+  personnes.size = 24;
+  personnes.placeholder = "Camille, Bruno";
+  ligne.appendChild(champ("couleur", valence));
+  ligne.appendChild(champ("intensité", intensite));
+  ligne.appendChild(champ("délicatesse", delicatesse));
+  ligne.appendChild(champ("thème", theme));
+  ligne.appendChild(champ("statut", statut));
+  ligne.appendChild(champ("fiabilité", fiabilite));
+  ligne.appendChild(champ("quand", quand));
+  ligne.appendChild(champ("personnes", personnes));
+  zone.appendChild(ligne);
+  var gestes = el("div", "gestes");
+  var garder = el("button", "second mini", "garder cette note");
+  garder.type = "button";
+  garder.addEventListener("click", function () {
+    envoyerNote({
+      valence: valence.value, intensite: intensite.value, delicatesse: delicatesse.value,
+      theme: theme.value, statut: statut.value, fiabilite: fiabilite.value,
+      quand: quand.value.trim(), personnes: personnes.value
+    }, false);
+  });
+  var annuler = el("button", "second mini", "annuler");
+  annuler.type = "button";
+  annuler.addEventListener("click", function () { afficherNote(note, noteUsage); });
+  gestes.appendChild(garder);
+  gestes.appendChild(annuler);
+  zone.appendChild(gestes);
+}
+
+function envoyerNote(champs, fusion) {
+  if (!cheminCourant) { dire("aucun fichier ouvert"); return; }
+  dire("note…");
+  fetch("/api/notation", { method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ chemin: cheminCourant, champs: champs, fusion: !!fusion }) })
+    .then(function (r) { return r.json(); })
+    .then(function (d) {
+      if (d.ok) { dire("note enregistrée"); afficherNote(d.note, noteUsage); rafraichirTout(); }
+      else { dire(d.erreur || "refusé"); }
+    })
+    .catch(function () { dire("le serveur n'a pas répondu"); });
+}
+
+</script>
+<script src="/reglages.js"></script>
+</body></html>

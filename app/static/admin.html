@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Administration</title>
+<style>
+  :root { --fond:#faf6ee; --carte:#fffdf9; --trait:#e8ddcc; --encre:#26211b; --doux:#6f6457;
+          --accent:#7a4b2a; --accent-clair:#f4e7d6; --alerte:#a3552a; --vert:#3f6b45; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; min-height: 100%; background: var(--fond); color: var(--encre);
+    font-family: -apple-system, "Segoe UI", Roboto, sans-serif; font-size: 15px; line-height: 1.5; }
+  header.top { position: sticky; top: 0; z-index: 5; display: flex; align-items: center;
+    gap: 22px; padding: 13px 28px; background: rgba(255,253,249,.94);
+    -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);
+    border-bottom: 1px solid var(--trait); flex-wrap: wrap; }
+  .marque { font-family: Georgia, serif; font-size: 20px; }
+  .resume { color: var(--doux); font-size: 13px; flex-shrink: 1; }
+  nav.onglets { margin-left: auto; display: flex; gap: 4px; background: #f1e9db;
+    padding: 4px; border-radius: 13px; }
+  nav.onglets a { padding: 9px 15px; border-radius: 10px; color: var(--doux);
+    text-decoration: none; font-size: 13.5px; white-space: nowrap; }
+  nav.onglets a:hover { background: #e9dcc8; color: var(--encre); }
+  nav.onglets a.actif { background: #fffdf9; color: var(--encre);
+    box-shadow: 0 1px 2px rgba(60,40,20,.14); }
+  main { padding: 26px 28px 70px; max-width: 1180px; margin: 0 auto; }
+  h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .1em; color: var(--doux);
+    font-weight: 600; margin: 26px 0 10px; }
+  .bloc { background: var(--carte); border: 1px solid var(--trait); border-radius: 16px;
+    padding: 18px 20px; margin: 0 0 18px; box-shadow: 0 1px 2px rgba(60,40,20,.04); }
+  .titre { font-size: 13.5px; font-weight: 600; }
+  .aide { color: var(--doux); font-size: 12.5px; margin: 5px 0 12px; max-width: 92ch; }
+  .aide code, .etat code { background: #f4ecdf; border-radius: 4px; padding: 1px 5px;
+    font-family: ui-monospace, "SF Mono", Consolas, monospace; font-size: 11.5px; color: #6b4a2e; }
+  .etat { font-size: 12.5px; color: var(--doux); margin: 0 0 10px; }
+  .etat b { color: var(--encre); font-weight: 600; }
+  textarea { width: 100%; height: 56vh; min-height: 380px; resize: vertical;
+    background: #fffefb; border: 1px solid var(--trait); border-radius: 12px; padding: 14px 16px;
+    color: var(--encre); font-family: ui-monospace, "SF Mono", Consolas, monospace;
+    font-size: 12.5px; line-height: 1.55; tab-size: 2; }
+  textarea:focus { outline: 2px solid #dfc9ab; outline-offset: 1px; }
+  .gestes { display: flex; gap: 8px; align-items: center; margin-top: 12px; flex-wrap: wrap; }
+  button { font: inherit; cursor: pointer; border: 0; border-radius: 10px; padding: 10px 16px;
+    font-size: 13.5px; }
+  button.principal { background: var(--accent); color: #fff8ef; }
+  button.principal:hover { background: #663d20; }
+  button.petit { background: var(--accent-clair); color: #6b3f22; }
+  button.petit:hover { background: #eedcc5; }
+  button:disabled { opacity: .5; cursor: default; }
+  .message { font-size: 12.5px; color: var(--doux); }
+  .message.ok { color: var(--vert); }
+  .message.erreur { color: var(--alerte); }
+  details { margin-top: 16px; border-top: 1px solid #f1e8da; padding-top: 12px; }
+  summary { cursor: pointer; font-size: 12.5px; color: var(--doux); }
+  summary:hover { color: var(--encre); }
+  pre { background: #fbf6ec; border: 1px solid #f1e8da; border-radius: 10px; padding: 14px;
+    white-space: pre-wrap; word-break: break-word; font-family: ui-monospace, "SF Mono", Consolas, monospace;
+    font-size: 12px; line-height: 1.55; max-height: 40vh; overflow: auto; }
+  ul.reperes { list-style: none; padding: 0; margin: 8px 0 0; display: flex; gap: 8px; flex-wrap: wrap; }
+  ul.reperes li { font-size: 12.5px; padding: 6px 11px; border-radius: 20px;
+    background: #f2eee6; color: var(--doux); }
+  ul.reperes li.present { background: #eaf1e6; color: var(--vert); }
+  ul.reperes li.absent { background: #f8e9e2; color: var(--alerte); }
+</style>
+</head>
+<body>
+<header class="top">
+  <span class="marque">Administration</span>
+  <span class="resume">Le prompt système du miroir, et ce qu'il en reste quand on le change.</span>
+  <nav class="onglets">
+    <a href="/miroir">Le miroir</a>
+    <a href="/fil">Le fil</a>
+    <a href="/memoire">Sa mémoire</a>
+    <a href="/admin" class="actif">Administration</a>
+  </nav>
+</header>
+<main>
+  <h2>Le prompt système</h2>
+  <div class="bloc">
+    <div class="titre">Le prompt système du miroir</div>
+    <p class="aide">C'est le socle : il part au début de chaque réponse, avant sa fiche de
+      personnage, tes règles, ce qui est daté et ses traits de voix. L'enregistrer dépose une
+      copie dans <code id="fichier">memoire-vivante/prompt.md</code> ; le socle du code
+      n'est pas touché, et « revenir au prompt d'origine » le remet en place.</p>
+    <div class="etat" id="etat">chargement…</div>
+    <textarea id="texte" spellcheck="false" aria-label="Le prompt système du miroir"></textarea>
+    <div class="gestes">
+      <button id="enregistrer" class="principal">Enregistrer</button>
+      <button id="origine" class="petit">Revenir au prompt d'origine</button>
+      <span id="message" class="message"></span>
+    </div>
+    <details>
+      <summary>Voir le prompt d'origine (le socle du code)</summary>
+      <pre id="defaut"></pre>
+    </details>
+    <div class="titre" style="margin-top:18px">Ce que le programme lit encore dans ce prompt</div>
+    <p class="aide">Ces marques ne sont pas décoratives : sans elles, les fins de conversation
+      et les faits datés ne sont plus reconnus.</p>
+    <ul id="reperes" class="reperes"></ul>
+  </div>
+</main>
+<script>
+(function () {
+  "use strict";
+  var $ = function (id) { return document.getElementById(id); };
+  var etat = null;
+  var sauve = "";
+
+  function dire(texte, genre) {
+    var m = $("message");
+    m.textContent = texte || "";
+    m.className = "message" + (genre ? " " + genre : "");
+  }
+
+  function compter() {
+    var n = $("texte").value.length;
+    var base = "modifié" + (sauve && $("texte").value !== sauve ? " — non enregistré" : "");
+    $("etat").innerHTML = "<b>" + n + "</b> caractères, " + base +
+      (etat && etat.longueur_defaut ? " (l'origine en fait " + etat.longueur_defaut + ")" : "");
+  }
+
+  function reperes(liste) {
+    var ul = $("reperes");
+    ul.innerHTML = "";
+    (liste || []).forEach(function (r) {
+      var li = document.createElement("li");
+      li.className = r.present ? "present" : "absent";
+      li.textContent = (r.present ? "✓ " : "✗ ") + r.nom;
+      li.title = r.present ? "le programme le lit" : "il ne le trouvera plus";
+      ul.appendChild(li);
+    });
+  }
+
+  function habiller(d) {
+    etat = d;
+    $("texte").value = d.texte;
+    sauve = d.texte;
+    $("defaut").textContent = d.defaut;
+    $("fichier").textContent = d.fichier;
+    $("etat").innerHTML = (d.source === "fichier"
+      ? "Ta copie est en vigueur"
+      : "Le prompt du code est en vigueur") +
+      " — <b>" + d.longueur + "</b> caractères";
+    $("origine").disabled = (d.source !== "fichier");
+    reperes(d.reperes);
+  }
+
+  function charger() {
+    fetch("/api/prompt").then(function (r) { return r.json(); }).then(function (d) {
+      if (d.erreur) { dire(d.erreur, "erreur"); return; }
+      habiller(d);
+    }).catch(function () { dire("le serveur ne répond pas", "erreur"); });
+  }
+
+  function enregistrer() {
+    var texte = $("texte").value;
+    if (texte.trim().length < (etat ? etat.plancher : 800)) {
+      dire("trop court pour être un prompt", "erreur");
+      return;
+    }
+    $("enregistrer").disabled = true;
+    dire("enregistrement…");
+    fetch("/api/prompt/ecrire", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ texte: texte })
+    }).then(function (r) { return r.json().then(function (d) { return [r.status, d]; }); })
+      .then(function (paire) {
+        var code = paire[0], d = paire[1];
+        if (code !== 200) { dire(d.erreur || "refusé", "erreur"); return; }
+        etat.source = d.source;
+        sauve = texte.trim();
+        $("origine").disabled = false;
+        dire("enregistré — la prochaine réponse suit ce prompt", "ok");
+        reperes(d.reperes);
+      })
+      .catch(function () { dire("le serveur ne répond pas", "erreur"); })
+      .then(function () { $("enregistrer").disabled = false; compter(); });
+  }
+
+  function origine() {
+    if (!confirm("Revenir au prompt d'origine ? Ta copie sera effacée (le socle du code reprend).")) {
+      return;
+    }
+    fetch("/api/prompt/defaut", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" })
+      .then(function (r) { return r.json(); })
+      .then(function (d) {
+        if (!d.ok) { dire("refusé", "erreur"); return; }
+        habiller({ texte: d.texte, defaut: $("defaut").textContent, source: d.source,
+                   longueur: d.longueur, longueur_defaut: d.longueur_defaut || d.longueur,
+                   reperes: d.reperes, fichier: $("fichier").textContent, plancher: etat.plancher });
+        dire(d.copie_effacee ? "copie effacée — le prompt d'origine est revenu"
+                             : "aucune copie à effacer", "ok");
+      })
+      .catch(function () { dire("le serveur ne répond pas", "erreur"); });
+  }
+
+  $("enregistrer").addEventListener("click", enregistrer);
+  $("origine").addEventListener("click", origine);
+  $("texte").addEventListener("input", compter);
+  document.addEventListener("keydown", function (e) {
+    if ((e.ctrlKey || e.metaKey) && (e.key === "s" || e.key === "S")) {
+      e.preventDefault();
+      enregistrer();
+    }
+  });
+  charger();
+})();
+</script>
+</body></html>

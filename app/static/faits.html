@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ce qu'il a noté</title>
+<style>
+  body { margin: 0; background: #f7f2e9; color: #26211b; font-family: -apple-system, "Segoe UI", Roboto, sans-serif; font-size: 15px; line-height: 1.55; }
+  main { max-width: 700px; margin: 40px auto; padding: 0 24px 60px; }
+  h1 { font-family: Georgia, serif; font-weight: normal; font-size: 25px; margin: 0 0 6px; }
+  .souffle { color: #6f6457; margin: 0 0 26px; }
+  ul { list-style: none; padding: 0; margin: 0; }
+  li { padding: 12px 0; border-bottom: 1px solid #ded3c1; display: flex; gap: 14px; align-items: baseline; }
+  .quand { color: #6f6457; font-size: 12.5px; white-space: nowrap; min-width: 84px; }
+  .dit { flex: 1; }
+  .origine { color: #6f6457; font-size: 12px; font-style: italic; }
+  .barrer { background: none; border: 0; color: #7a6a56; font-size: 12px; cursor: pointer; border-bottom: 1px dotted #ded3c1; }
+  li.barre .dit { color: #6e655a; text-decoration: line-through; }
+  a.retour { display: inline-block; margin-top: 28px; color: #7a4b2a; text-decoration: none; font-size: 13px; }
+  .vide { color: #6f6457; font-style: italic; }
+</style></head><body>
+<main>
+  <h1>Ce qu'il a noté de lui-même</h1>
+  <p class="souffle">Chaque ligne est datée, vient d'un moment de conversation, et peut être barrée — jamais effacée.</p>
+  <ul id="liste"><li class="vide">Chargement…</li></ul>
+  <a class="retour" href="/">revenir à la conversation</a>
+</main>
+<script>
+function el(nom, classe, texte) { var n = document.createElement(nom); if (classe) { n.className = classe; } if (texte !== undefined) { n.textContent = texte; } return n; }
+function afficher(faits) {
+  var liste = document.getElementById("liste");
+  liste.innerHTML = "";
+  if (!faits.length) { liste.appendChild(el("li", "vide", "Rien pour l'instant — il n'a encore rien jugé durable.")); return; }
+  faits.forEach(function (fait) {
+    var item = el("li", fait.annule ? "barre" : "");
+    item.appendChild(el("span", "quand", fait.date || ""));
+    var dit = el("span", "dit", fait.texte);
+    item.appendChild(dit);
+    if (fait.origine) { dit.appendChild(el("span", "origine", " — " + fait.origine)); }
+    if (!fait.annule) {
+      var bouton = el("button", "barrer", "barrer");
+      bouton.type = "button";
+      bouton.addEventListener("click", function () {
+        fetch("/api/faits/annuler", { method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ numero: fait.numero }) })
+          .then(function (r) { return r.json(); })
+          .then(function (d) { if (d.faits) { afficher(d.faits); } });
+      });
+      item.appendChild(bouton);
+    }
+    liste.appendChild(item);
+  });
+}
+fetch("/api/faits").then(function (r) { return r.json(); }).then(function (d) { afficher(d.faits || []); })
+  .catch(function () { afficher([]); });
+</script>
+</body></html>

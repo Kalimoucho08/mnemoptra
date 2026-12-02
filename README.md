@@ -8,8 +8,8 @@ de ce qu'il y trouve, et il dit quand il ne sait pas.
 
 Ce n'est pas un assistant de plus : c'est une mémoire avec laquelle tu peux dialoguer.
 
-> **État : en préparation.** Il n'y a encore rien à installer : le programme n'est pas
-> publié. Ce dépôt porte aujourd'hui la présentation et la licence ; le code suivra.
+> **État : première version du programme.** Le code est dans `app/` et tourne ; il n'y a
+> encore ni installeur ni paquet publié : on le lance depuis les sources (voir plus bas).
 
 ## Un nom forgé sur *mnémé*
 
@@ -110,6 +110,20 @@ Des règles de conception, tenues dans le code quand c'est possible :
 La mémoire démarre **vide**. Rien n'est pré-rempli, aucun exemple, aucune vie inventée : la
 première fois, Mnemoptra ne sait rien de toi, et il te le dit. C'est normal, et c'est le
 principe.
+
+## Lancer depuis les sources
+
+Il faut Python 3.10 ou plus récent, et rien d'autre : le serveur n'utilise que la bibliothèque
+standard, sans dépendance à installer.
+
+```bash
+python3 app/serveur.py     # ouvre http://127.0.0.1:8812
+python3 app/verifier.py    # la suite de contrôles : 397 contrôles, 0 échec (mesuré le 02/12/2026)
+```
+
+La première fois, la mémoire est vide : les pages s'ouvrent, il n'y a rien à chercher, et c'est
+le point de départ prévu. La voix et la dictée demandent des outils à part ; l'écrit fonctionne
+sans eux. Sous Windows, un lanceur et un paquet sans installation sont prévus au lot suivant.
 
 ## Où vivent tes données
 

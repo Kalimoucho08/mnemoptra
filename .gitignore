@@ -22,3 +22,10 @@ desktop.ini
 .env
 .env.*
 *.key
+# Mémoire, journaux et sauvegardes produits par une exécution locale : jamais versionnés.
+# (Le dossier data/ garde son propre .gitignore : ne pas le couvrir ici.)
+/memoire/
+/memoire-*/
+/donnees/
+/sauvegardes/
+/corpus-voix/

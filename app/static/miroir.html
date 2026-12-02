@@ -1,0 +1,1263 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Le miroir</title>
+<style>
+  html,body{margin:0;height:100%;background:#080a0e;overflow:hidden;font-family:Georgia,serif}
+  #c{display:block;width:100vw;height:100vh}
+  #etat{position:fixed;left:0;right:0;bottom:104px;text-align:center;color:#8d8a83;
+        font-size:13px;letter-spacing:.16em;text-transform:uppercase;pointer-events:none}
+  #bas{position:fixed;left:0;right:0;bottom:34px;display:flex;gap:22px;justify-content:center;align-items:center}
+  button, a{background:rgba(255,255,255,.06);color:#c9c5bc;border:1px solid rgba(255,255,255,.10);
+         border-radius:999px;padding:9px 18px;font-family:inherit;font-size:14px;cursor:pointer;
+         text-decoration:none}
+  button:hover, a:hover{background:rgba(255,255,255,.13)}
+  #ecoute.on{background:rgba(120,190,180,.25);border-color:rgba(120,190,180,.5);color:#fff}
+  #souci{position:fixed;left:0;right:0;bottom:150px;text-align:center;color:#a9836a;font-size:13px;padding:0 30px}
+  #recu{color:#8d8d8d;font-size:12px}
+  #vers-fil, #vers-memoire{position:fixed;top:14px;background:none;border:0;padding:0;
+    color:#8f8a82;font-size:12px;border-bottom:1px dotted rgba(255,255,255,.18)}
+  #vers-fil{left:18px}
+  #vers-memoire{right:18px}
+  #vers-fil:hover, #vers-memoire:hover{background:none;color:#c9c5bc}
+  #bas button:disabled{opacity:.32;cursor:default}
+  /* Les deux textes dans une seule colonne : superposés, ils devenaient
+     illisibles (vu le 27/10). */
+  #textes{position:fixed;left:50%;transform:translateX(-50%);bottom:196px;
+          width:min(680px,86vw);max-height:42vh;overflow:hidden;
+          display:flex;flex-direction:column;gap:10px;align-items:center;pointer-events:none}
+  #dit,#reponse{position:static;max-width:none;text-align:center;line-height:1.55}
+  #reponse{order:1;color:#d7d2c8;font-size:17px}
+  #dit{order:2;color:#6f7a75;font-size:14px;font-style:italic}
+  #reponse:empty,#dit:empty{display:none}
+  /* Par défaut le miroir ne montre qu'elle : le texte ne s'affiche que si on le
+     demande (bouton « texte »), il ne vient plus se poser sur l'orbe. */
+  body:not(.texte) #textes{display:none}
+  #texte{opacity:.55}
+  #texte.on{opacity:1;border-color:rgba(255,255,255,.35);color:#fff}
+  /* Le déroulé : toute la conversation active, à relire quand il est en pause
+     (demandé le 02/12/2026). Il se pose par-dessus l'orbe et ne touche pas à
+     l'écoute : ouvrir ou fermer ne coupe ni ne relance rien. */
+  #deroule{position:fixed;inset:0;overflow-y:auto;padding:64px 20px 130px;
+           background:rgba(6,8,12,.92);display:none;z-index:20;
+           -webkit-overflow-scrolling:touch}
+  body.deroule #deroule{display:block}
+  #deroule .tour{max-width:720px;margin:0 auto 18px;line-height:1.55}
+  #deroule .qui{display:block;font-size:10px;letter-spacing:.2em;
+                text-transform:uppercase;color:#6f7a75;margin-bottom:3px}
+  #deroule .moi .dire{color:#8f8a80;font-size:15px}
+  #deroule .miroir .dire{color:#ded9d0;font-size:17px}
+  #deroule .vide{max-width:720px;margin:0 auto;color:#6f7a75;text-align:center}
+  #fermer-deroule{position:fixed;top:14px;left:18px;z-index:21}
+  body:not(.deroule) #fermer-deroule{display:none}
+  /* Le bouton n'a de sens qu'avec le texte affiché : c'est en lisant qu'on veut
+     remonter. Il n'encombre pas l'orbe le reste du temps. */
+  body:not(.texte) #deroule-btn{display:none}
+  #orbes{position:fixed;left:0;right:0;top:46px;display:flex;gap:8px;justify-content:center}
+  #orbes button{font-size:11px;padding:4px 11px;opacity:.45;background:rgba(255,255,255,.03);
+                border-color:rgba(255,255,255,.06)}
+  #orbes button:hover{opacity:.8}
+  #orbes button.on{opacity:1;border-color:rgba(255,255,255,.35);color:#fff}
+</style></head><body>
+<canvas id="c"></canvas>
+<div id="etat">en veille</div>
+<div id="textes">
+  <div id="reponse"></div>
+  <div id="dit"></div>
+</div>
+<div id="souci"></div>
+<div id="deroule" role="dialog" aria-modal="true" aria-label="Le déroulé de la conversation">
+  <button id="fermer-deroule" type="button">fermer</button>
+  <div id="deroule-tours"></div>
+</div>
+<a id="vers-fil" href="/fil" title="La conversation écrite, à côté du miroir">le fil écrit</a>
+<a id="vers-memoire" href="/memoire" title="Sa mémoire : ce qu'il sait de toi, tes souvenirs, ses notes — et tu peux corriger">sa mémoire</a>
+<div id="bas">
+  <button id="parler" type="button" title="Il commence à écouter">parler</button>
+  <button id="pause" type="button" title="Il arrête d'écouter, la conversation reste ouverte">pause</button>
+  <button id="couper" type="button" hidden>l'interrompre</button>
+  <button id="fini" type="button" hidden title="J'ai fini de parler : envoie maintenant">j'ai fini</button>
+  <button id="terminer" type="button" title="Arrêter la conversation : il range, il écrit le résumé, et il repart à neuf">arrêter</button>
+  <button id="deroule-btn" type="button" title="Relire toute la conversation active, du début à maintenant">le déroulé</button>
+  <button id="texte" type="button" aria-pressed="false" title="Afficher ou masquer le texte de la conversation">texte</button>
+  <span id="recu" aria-live="polite"></span>
+</div>
+<div id="orbes">
+  <button class="orbe" type="button" data-orbe="sphere">sphère</button>
+  <button class="orbe" type="button" data-orbe="poussiere">poussière</button>
+</div>
+
+<script id="vert" type="x-shader/x-vertex">#version 300 es
+in vec2 a_pos;
+void main(){ gl_Position = vec4(a_pos, 0.0, 1.0); }
+</script>
+
+<script id="frag" type="x-shader/x-fragment">#version 300 es
+precision highp float;
+out vec4 fragColor;
+uniform vec2  u_res;
+uniform float u_time;
+uniform float u_level;
+uniform float u_energy;
+uniform vec3  u_colA;
+uniform vec3  u_colB;
+
+float hash(vec3 p){
+  p = fract(p * 0.3183099 + vec3(0.11, 0.17, 0.13));
+  p *= 17.0;
+  return fract(p.x * p.y * p.z * (p.x + p.y + p.z));
+}
+float noise(vec3 x){
+  vec3 i = floor(x), f = fract(x);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(mix(hash(i), hash(i + vec3(1,0,0)), f.x),
+                 mix(hash(i + vec3(0,1,0)), hash(i + vec3(1,1,0)), f.x), f.y),
+             mix(mix(hash(i + vec3(0,0,1)), hash(i + vec3(1,0,1)), f.x),
+                 mix(hash(i + vec3(0,1,1)), hash(i + vec3(1,1,1)), f.x), f.y), f.z);
+}
+float fbm(vec3 p){
+  float s = 0.0, a = 0.5;
+  for(int i = 0; i < 5; i++){ s += a * noise(p); p *= 2.03; a *= 0.5; }
+  return s;
+}
+
+void main(){
+  vec2 uv = (gl_FragCoord.xy - 0.5 * u_res) / min(u_res.x, u_res.y);
+  vec2 p = uv * 2.0;
+  p.y *= 1.04;
+  float t = u_time;
+  float vitesse = 0.55 + 1.70 * u_energy;
+  vec3 dir = vec3(p, 0.62);
+  float n1 = fbm(dir * 1.40 + vec3(0.0, 0.0, t * 0.10 * vitesse));
+  float n2 = fbm(dir * 3.20 + vec3(t * 0.24, -t * 0.15, 0.0) + n1);
+  float amplitude = 0.020 + 0.170 * 0.62 + 0.090 * u_level;
+  float R = 0.615 + amplitude * (n1 - 0.5) * 2.0;
+  float r = length(p);
+  vec2 q = p / R;
+  float qq = dot(q, q);
+  float disque = smoothstep(1.0, 0.982, sqrt(qq));
+  float z = sqrt(max(0.0, 1.0 - qq));
+  vec3 N = normalize(vec3(q.x + 0.90 * (n2 - 0.5) * 0.62,
+                          q.y + 0.90 * (n1 - 0.5) * 0.62,
+                          z + 0.20));
+  vec3 L = normalize(vec3(-0.45, 0.55, 0.72));
+  vec3 V = vec3(0.0, 0.0, 1.0);
+  vec3 H = normalize(L + V);
+  float diff = max(dot(N, L), 0.0);
+  float spec = pow(max(dot(N, H), 0.0), 46.0);
+  float fres = pow(1.0 - z, 2.4);
+  vec3 base = mix(u_colA, u_colB, 0.22 + 0.55 * fres);
+  vec3 c = base * (0.05 + 0.78 * diff);
+  c += u_colB * fres * 0.85;
+  c += vec3(1.0) * spec * 0.60;
+  c += u_colA * 0.325 * exp(-qq * 2.4);
+  c += u_colB * 0.17 * exp(-qq * 0.85);
+  c += u_colB * 0.11 * fbm(dir * 4.5 + vec3(0.0, 0.0, t * 0.25)) * (1.0 - fres) * (0.55 + 0.9 * u_level);
+
+  float yeux = exp(-dot(q - vec2(-0.30, 0.14), q - vec2(-0.30, 0.14)) * 34.0)
+             + exp(-dot(q - vec2( 0.30, 0.14), q - vec2( 0.30, 0.14)) * 34.0);
+  float bouche = exp(-pow(q.y + 0.34 - 0.04 * cos(q.x * 3.0), 2.0) / 0.0045)
+               * exp(-pow(q.x / 0.30, 2.0) * 2.0);
+  c *= 1.0 - 0.16 * yeux;
+  c *= 1.0 - 0.14 * bouche * (1.0 - 0.45 * u_level);
+  c += u_colB * bouche * 0.10 * u_level;
+
+  float halo = exp(-max(0.0, r - R) * 5.5);
+  c += u_colB * halo * 0.30;
+  float a = max(disque, halo * 0.62);
+  c += hash(vec3(gl_FragCoord.xy, floor(t * 30.0))) * 0.022 * (0.5 + u_level);
+  fragColor = vec4(c * a, a);
+}
+</script>
+
+
+
+<script id="frag-poussiere" type="x-shader/x-fragment">#version 300 es
+precision highp float;
+out vec4 fragColor;
+uniform vec2  u_res;
+uniform float u_time;
+uniform float u_level;
+uniform float u_energy;
+uniform vec3  u_colA;
+uniform vec3  u_colB;
+
+float hash21(vec2 p){
+  p = fract(p * vec2(123.34, 456.21));
+  p += dot(p, p + 45.32);
+  return fract(p.x * p.y);
+}
+
+// La poussiere : une coque de grains qui tourne, avec sa nebuleuse.
+void main(){
+  vec2 uv = (gl_FragCoord.xy - 0.5 * u_res) / min(u_res.x, u_res.y);
+  vec2 p = uv * 2.0;
+  float t = u_time;
+  float vitesse = 0.4 + 1.5 * u_energy;
+  float r = length(p);
+  float ang = atan(p.y, p.x);
+
+  float a = t * 0.05 * vitesse;
+  mat2 rot = mat2(cos(a), -sin(a), sin(a), cos(a));
+  vec2 q = rot * p;
+
+  float R = 0.635
+          + 0.030 * sin(ang * 3.0 + t * 0.45)
+          + 0.020 * sin(ang * 7.0 - t * 0.70)
+          + 0.060 * u_level * (0.5 + 0.5 * sin(ang * 5.0 + t * 2.0));
+  // Une coque mince : la poussiere s'accroche au bord, l'interieur reste creux.
+  float epaisseur = 0.032 + 0.090 * u_level;
+  float coque = pow(exp(-pow((r - R) / epaisseur, 2.0)), 1.6);
+  float dedans = 0.10 * (1.0 - smoothstep(R * 0.15, R, r));
+
+  vec2 g = q * 132.0;
+  vec2 id = floor(g);
+  vec2 decalage = vec2(hash21(id + 1.7), hash21(id + 9.3)) - 0.5;
+  vec2 f = fract(g) - 0.5 - 0.30 * decalage;
+  float alea = hash21(id);
+  float point = smoothstep(0.38, 0.0, length(f)) * step(0.62, alea);
+  float scintille = 0.80 + 0.55 * sin(t * (2.0 + 2.0 * u_energy) + alea * 40.0);
+  float densite = point * (coque * 2.40 + dedans) * scintille * (0.80 + 0.85 * u_energy);
+
+  vec3 c = mix(u_colA, u_colB, clamp(0.5 + 0.5 * q.x / R, 0.0, 1.0)) * densite * 1.05;
+  c += u_colB * 0.12 * exp(-pow(r / R, 2.0)) * (0.5 + 0.6 * u_level);
+  float halo = exp(-max(0.0, r - R) * 7.0);
+  c += mix(u_colA, u_colB, 0.6) * halo * 0.30;
+  float lisere = exp(-pow((r - R) / 0.012, 2.0));
+  c += mix(u_colA, u_colB, 0.5) * lisere * 0.45;
+  // Quelques braises plus grosses, pour le grain de la lumiere.
+  vec2 g2 = q * 38.0;
+  vec2 id2 = floor(g2);
+  vec2 f2 = fract(g2) - 0.5 - 0.4 * (vec2(hash21(id2 + 3.1), hash21(id2 + 8.7)) - 0.5);
+  float alea2 = hash21(id2 + 21.0);
+  float braise = smoothstep(0.16, 0.0, length(f2)) * step(0.86, alea2)
+               * (coque * 1.8 + 0.15) * (0.6 + 0.5 * sin(t * 2.4 + alea2 * 33.0));
+  c += mix(u_colA, u_colB, alea2) * braise * 2.4;
+
+  float alpha = clamp(densite * 1.5 + halo * 0.45 + lisere * 0.35 + braise, 0.0, 1.0);
+  fragColor = vec4(c * alpha, alpha);
+}
+</script>
+
+<script>
+var canevas = document.getElementById('c');
+var gl = canevas.getContext('webgl2', {alpha:true, antialias:true, premultipliedAlpha:true});
+if (!gl) {
+  // On ne jette pas la page : les liens vers le fil et la memoire restent,
+  // et le mode ecrit fonctionne (trouve par la revue du 27/10).
+  canevas.insertAdjacentHTML('afterend',
+    '<p style="color:#c9c5bc;padding:2em;font-family:Georgia,serif">Ton navigateur ne donne pas WebGL2 : le visage ne peut pas s afficher. Le fil ecrit, lui, marche toujours.</p>');
+}
+
+function source(id){ return document.getElementById(id).textContent; }
+function compiler(type, src){
+  var s = gl.createShader(type);
+  gl.shaderSource(s, src); gl.compileShader(s);
+  if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) { console.error(gl.getShaderInfoLog(s)); }
+  return s;
+}
+
+// Deux visages, deux façons de montrer le même état : la couleur, la vitesse
+// et le niveau de la voix viennent des mêmes uniformes pour toutes.
+var ORBES = [
+  {cle:'sphere',    nom:'sphère',    frag:'frag'},
+  {cle:'poussiere', nom:'poussière', frag:'frag-poussiere'}
+];
+var tampon = null, prog = null, U = null;
+
+function lier(idFragment){
+  var programme = gl.createProgram();
+  gl.attachShader(programme, compiler(gl.VERTEX_SHADER, source('vert')));
+  gl.attachShader(programme, compiler(gl.FRAGMENT_SHADER, source(idFragment)));
+  gl.linkProgram(programme);
+  if (!gl.getProgramParameter(programme, gl.LINK_STATUS)) {
+    console.error(gl.getProgramInfoLog(programme));
+  }
+  return {programme: programme, uniforms: {
+    res: gl.getUniformLocation(programme,'u_res'), time: gl.getUniformLocation(programme,'u_time'),
+    level: gl.getUniformLocation(programme,'u_level'), energy: gl.getUniformLocation(programme,'u_energy'),
+    colA: gl.getUniformLocation(programme,'u_colA'), colB: gl.getUniformLocation(programme,'u_colB')}};
+}
+
+function choisirOrbe(cle){
+  var choix = ORBES[0];
+  for (var i = 0; i < ORBES.length; i++){ if (ORBES[i].cle === cle) { choix = ORBES[i]; } }
+  var lie = lier(choix.frag);
+  prog = lie.programme;
+  U = lie.uniforms;
+  gl.useProgram(prog);
+  gl.bindBuffer(gl.ARRAY_BUFFER, tampon);
+  var pos = gl.getAttribLocation(prog, 'a_pos');
+  gl.enableVertexAttribArray(pos);
+  gl.vertexAttribPointer(pos, 2, gl.FLOAT, false, 0, 0);
+  var boutons = document.querySelectorAll('.orbe');
+  for (var k = 0; k < boutons.length; k++){
+    boutons[k].classList.toggle('on', boutons[k].getAttribute('data-orbe') === choix.cle);
+  }
+  try { localStorage.setItem('miroir.orbe', choix.cle); } catch (e) {}
+  return choix;
+}
+
+function preparerOrbes(){
+  tampon = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, tampon);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1, 3,-1, -1,3]), gl.STATIC_DRAW);
+  gl.enable(gl.BLEND);
+  gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+  var choix = '';
+  var demande = /[?&]orbe=([a-z]+)/.exec(location.search);
+  if (demande) { choix = demande[1]; }
+  if (!choix) { try { choix = localStorage.getItem('miroir.orbe') || ''; } catch (e) { choix = ''; } }
+  choisirOrbe(choix);
+  var boutons = document.querySelectorAll('.orbe');
+  for (var k = 0; k < boutons.length; k++){
+    boutons[k].addEventListener('click', function(){
+      choisirOrbe(this.getAttribute('data-orbe'));
+    });
+  }
+}
+if (gl) { preparerOrbes(); }
+
+function hsl(h, s, l){
+  h = (((h % 360) + 360) % 360) / 360;
+  var q = l < 0.5 ? l * (1 + s) : l + s - l * s, p2 = 2 * l - q;
+  function teinte(x){
+    x = (x + 1) % 1;
+    if (x < 1/6) return p2 + (q - p2) * 6 * x;
+    if (x < 1/2) return q;
+    if (x < 2/3) return p2 + (q - p2) * (2/3 - x) * 6;
+    return p2;
+  }
+  return [teinte(h + 1/3), teinte(h), teinte(h - 1/3)];
+}
+
+var COULEURS = {
+  veille:    {h:218, a:245, e:0.30, nom:'en veille'},
+  ecoute:    {h:174, a:188, e:0.95, nom:'je t’écoute'},
+  reflechit: {h:285, a:318, e:0.70, nom:'je réfléchis'},
+  parle:     {h:28,  a:8,   e:1.00, nom:'je te parle'}
+};
+
+var etat = 'veille', t = 0, dernier = performance.now(), niveau = 0.10;
+var colA = hsl(218, 0.55, 0.50), colB = hsl(245, 0.65, 0.58);
+
+var contexte = null, analyseEntree = null, analyseSortie = null, flux = null;
+var enregistreur = null, morceaux = [], enCours = false, actif = false;
+var audio = null, sourceAudio = null;
+var niveauSortie = 0, debutLecture = 0;
+
+// -- la mesure du son, hors du dessin ---------------------------------------
+// Le dessin tourne sur requestAnimationFrame, qui S'ARRÊTE dès que la fenêtre
+// est cachée (une autre fenêtre par-dessus suffit). Le tour de parole y était
+// accroché : plus d'envoi tant qu'on n'était pas devant la fenêtre, et la
+// réponse partait d'un coup au retour. Constaté le 01/11/2026. La mesure vit
+// maintenant dans le fil audio, qui ne s'arrête pas, et la décision sur une
+// horloge (que le navigateur ne ralentit qu'à une fois par seconde).
+var sourceEntree = null, noeudMesure = null, mesurePrete = false;
+var picEntree = 0, picEntreeQuand = 0, niveauSecours = 0;
+
+// -- quand est-ce qu'il a fini de parler ? --------------------------------
+// Un silence fixe de 0,9 s lui coupait la parole dès qu'il réfléchissait. On
+// mesure plutôt SA façon de parler : la durée de ses pauses internes, et on
+// attend plus longtemps chez quelqu'un qui s'arrête souvent. Les seuils se
+// calent sur le bruit de la pièce au démarrage (micro et fond sonore).
+var DEBUG = /[?&]debug=1/.test(location.search);
+var ECOUTE = {
+  plancher: 0.02,
+  seuilParole: 0.045,
+  seuilSilence: 0.012,
+  pauses: [],
+  debutPause: 0,
+  debutTour: 0,
+  attente: 2200,
+  calibre: false
+};
+var seuilInterruption = 0.070, interruptionDepuis = 0, LECTURE_MIN = 450;
+var dernierSon = 0, envoiEnCours = false;
+
+function attenteTour(){
+  // On se règle sur sa PLUS LONGUE pause interne, pas sur une moyenne : c'est
+  // elle qui dit jusqu'où il peut aller en réfléchissant. Plancher à 2 s pour
+  // laisser respirer, plafond à 4,5 s pour ne pas le faire attendre.
+  if (!ECOUTE.pauses.length) { return 2000; }
+  var plusLongue = 0;
+  for (var i = 0; i < ECOUTE.pauses.length; i++) {
+    if (ECOUTE.pauses[i] > plusLongue) { plusLongue = ECOUTE.pauses[i]; }
+  }
+  return Math.max(2000, Math.min(4500, 2.2 * plusLongue));
+}
+
+function tourDeParole(entree, maintenant, enregistre){
+  // Rend 'commencer', 'parler', 'silence', 'finir' ou 'attendre'.
+  if (!enregistre) {
+    if (entree > ECOUTE.seuilParole) {
+      ECOUTE.debutTour = maintenant;
+      ECOUTE.dernierSon = maintenant;
+      ECOUTE.debutPause = 0;
+      ECOUTE.pauses = [];
+      ECOUTE.attente = 2000;
+      return 'commencer';
+    }
+    return 'attendre';
+  }
+  if (entree > ECOUTE.seuilSilence) {
+    if (ECOUTE.debutPause) {
+      var duree = maintenant - ECOUTE.debutPause;
+      if (duree > 250) {
+        ECOUTE.pauses.push(duree);
+        if (ECOUTE.pauses.length > 6) { ECOUTE.pauses.shift(); }
+      }
+      ECOUTE.debutPause = 0;
+    }
+    ECOUTE.dernierSon = maintenant;
+    ECOUTE.attente = attenteTour();
+    return 'parler';
+  }
+  if (!ECOUTE.debutPause) { ECOUTE.debutPause = maintenant; }
+  // Un toussotement ne fait pas un tour : il faut avoir vraiment parlé.
+  if (maintenant - ECOUTE.debutTour < 700) { return 'silence'; }
+  if (maintenant - ECOUTE.debutPause >= ECOUTE.attente) { return 'finir'; }
+  return 'silence';
+}
+
+function calibrerBruit(){
+  // Six dixièmes de seconde d'écoute de la pièce : le seuil s'adapte au micro.
+  var echantillons = [];
+  var debut = performance.now();
+  (function echantillonne(){
+    if (!actif) { return; }
+    var piece = lireNiveau(analyseEntree);
+    if (piece < 0.25) { echantillons.push(piece); }
+    if (performance.now() - debut < 600) { requestAnimationFrame(echantillonne); return; }
+    echantillons.sort(function(a, b){ return a - b; });
+    var median = echantillons.length ? echantillons[Math.floor(echantillons.length / 2)] : 0.01;
+    ECOUTE.plancher = Math.min(median, 0.03);
+    ECOUTE.seuilParole = Math.max(0.030, 3.0 * ECOUTE.plancher);
+    ECOUTE.seuilSilence = Math.max(0.012, 1.8 * ECOUTE.plancher);
+    seuilInterruption = Math.max(0.050, 1.6 * ECOUTE.seuilParole);
+    ECOUTE.calibre = true;
+  })();
+}
+
+function dureeParole(){
+  return Math.round((performance.now() - ECOUTE.debutTour) / 1000);
+}
+
+function finirTour(){
+  // Il a fini lui-même (bouton ou Entrée) : on n'attend pas le silence.
+  if (envoiEnCours) { return; }
+  envoiEnCours = true;
+  document.getElementById('fini').hidden = true;
+  if (enregistreur && enregistreur.state === 'recording') {
+    try { enregistreur.stop(); } catch (e) {}
+  }
+  setTimeout(function(){ envoiEnCours = false; }, 1500);
+}
+
+function taille(){
+  var d = Math.min(window.devicePixelRatio || 1, 2);
+  canevas.width = Math.round(window.innerWidth * d);
+  canevas.height = Math.round(window.innerHeight * d);
+  gl.viewport(0, 0, canevas.width, canevas.height);
+}
+taille();
+window.addEventListener('resize', taille);
+
+function afficher(nom){
+  etat = nom;
+  document.getElementById('etat').textContent = COULEURS[nom].nom;
+  document.getElementById('couper').hidden = (nom !== 'parle');
+  if (nom !== 'ecoute') { document.getElementById('fini').hidden = true; }
+  majBoutons();
+}
+
+// Deux boutons, deux gestes, et l'état se lit d'un coup d'œil : celui qu'on ne
+// peut pas faire est grisé. Un seul bouton qui changeait de nom laissait croire
+// que « pause » était actif alors qu'il écoutait encore.
+function majBoutons(){
+  document.getElementById('parler').disabled = !!actif;
+  document.getElementById('pause').disabled = !actif;
+}
+function signale(texte){ document.getElementById('souci').textContent = texte || ''; }
+
+function contexteAudio(){
+  if (!contexte) contexte = new (window.AudioContext || window.webkitAudioContext)();
+  if (contexte.state === 'suspended') { contexte.resume(); }
+  return contexte;
+}
+
+// Le fil audio mesure le son en continu, même fenêtre cachée. Il rend le PIC
+// écoulé depuis la dernière demande : à une lecture par seconde (fenêtre
+// cachée), aucune syllabe ne passe entre deux tours. Si le navigateur n'a pas
+// AudioWorklet, on retombe sur l'analyseur, lu au moment du tour.
+var CODE_MESURE = [
+  "var dernier = 0, somme = 0, n = 0;",
+  "var envoie = false, ratio = sampleRate / 16000;",
+  "var phase = 0, accum = 0, tampon = [];",
+  "class Mesure extends AudioWorkletProcessor {",
+  "  constructor(){",
+  "    super();",
+  "    var moi = this;",
+  "    this.port.onmessage = function(e){",
+  "      var ordre = e.data;",
+  "      if (ordre && typeof ordre === 'object') {",
+  "        envoie = !!ordre.envoie; tampon = []; phase = 0; accum = 0;",
+  "        return;",
+  "      }",
+  "      moi.port.postMessage(dernier); dernier = 0;",
+  "    };",
+  "  }",
+  "  process(entrees){",
+  "    var c = entrees[0];",
+  "    if (c && c[0]) {",
+  "      var d = c[0];",
+  "      for (var i = 0; i < d.length; i++) { somme += d[i] * d[i]; }",
+  "      n += d.length;",
+  "      if (n >= 1024) {",
+  "        var r = Math.sqrt(somme / n);",
+  "        if (r > dernier) { dernier = r; }",
+  "        somme = 0; n = 0;",
+  "      }",
+  "      // Le son brut, ramene a 16 kHz, par paquets de 256 ms : c'est ce que",
+  "      // lit le detecteur de voix du serveur.",
+  "      if (envoie) {",
+  "        for (var j = 0; j < d.length; j++) {",
+  "          accum += d[j]; phase += 1;",
+  "          if (phase >= ratio) {",
+  "            var v = accum / phase;",
+  "            tampon.push(v > 1 ? 1 : (v < -1 ? -1 : v));",
+  "            accum = 0; phase -= ratio;",
+  "            if (tampon.length >= 4096) {",
+  "              var pcm = new Int16Array(4096);",
+  "              for (var k = 0; k < 4096; k++) { pcm[k] = Math.round(tampon[k] * 32767); }",
+  "              this.port.postMessage({pcm: pcm}, [pcm.buffer]);",
+  "              tampon = [];",
+  "            }",
+  "          }",
+  "        }",
+  "      }",
+  "    }",
+  "    return true;",
+  "  }",
+  "}",
+  "registerProcessor('mesure', Mesure);"
+].join("\n");
+
+// Le module du fil audio ne s'enregistre qu'une fois par page : redemander
+// addModule sur un contexte qui le connait deja echoue (NotSupportedError), et
+// apres un « pause » puis « parler » plus aucun son ne partait.
+var moduleMesure = null, muetMesure = null;
+
+function brancherMesure(){
+  mesurePrete = false;
+  try {
+    if (!moduleMesure) {
+      var url = URL.createObjectURL(new Blob([CODE_MESURE], {type:"application/javascript"}));
+      moduleMesure = contexte.audioWorklet.addModule(url).then(function(){
+        URL.revokeObjectURL(url);
+      });
+    }
+    moduleMesure.then(function(){
+      try { if (noeudMesure) { noeudMesure.disconnect(); } } catch (e) {}
+      noeudMesure = new AudioWorkletNode(contexte, "mesure");
+      noeudMesure.port.onmessage = function(e){
+        var recu = e.data;
+        if (recu && recu.pcm) { envoyerEcoute(recu.pcm); return; }
+        picEntree = recu || 0;
+        picEntreeQuand = performance.now();
+      };
+      sourceEntree.connect(noeudMesure);
+      // Un chemin muet vers la sortie : sans lui le fil audio ne tourne pas.
+      if (!muetMesure) {
+        muetMesure = contexte.createGain();
+        muetMesure.gain.value = 0;
+        muetMesure.connect(contexte.destination);
+      }
+      noeudMesure.connect(muetMesure);
+      mesurePrete = true;
+    }).catch(function(){ moduleMesure = null; mesurePrete = false; });
+  } catch (e) { mesurePrete = false; }
+}
+
+// -- ce que le micro entend vraiment -----------------------------------------
+// Le niveau seul confond un bruit et une voix : le silence et les bruits courts
+// passaient pour de la parole. Pendant que Mnemoptra parle, le fil audio envoie
+// donc le son brut au serveur par paquets de 256 ms ; il repond, tranche par
+// tranche de 32 ms, la probabilite qu'on parle. Juge le 03/11/2026 sur les
+// enregistrements : aucun bruit ne declenche, les phrases si.
+var ECOUTE_VOIX = {envoie: false, debut: true, depuis: 0, manques: 0, prete: true,
+                   enVol: false, client: Math.random().toString(36).slice(2, 10)};
+
+// Le detecteur ne sert a rien sans le fil audio : sans AudioWorklet, c'est
+// l'ancienne regle du niveau qui decide, sinon plus aucune interruption.
+function ecouteActive(){ return mesurePrete && ECOUTE_VOIX.prete; }
+
+function manqueEcoute(){
+  // Une absence ne suffit pas : trois de suite, et on repasse au niveau.
+  ECOUTE_VOIX.manques += 1;
+  if (ECOUTE_VOIX.manques >= 3) { ECOUTE_VOIX.prete = false; }
+}
+
+function brancherEcoute(vouloir){
+  if (!mesurePrete || !noeudMesure) { return; }
+  if (ECOUTE_VOIX.envoie === vouloir) { return; }
+  ECOUTE_VOIX.envoie = vouloir;
+  if (vouloir) { ECOUTE_VOIX.debut = true; ECOUTE_VOIX.depuis = 0; }
+  try { noeudMesure.port.postMessage({envoie: vouloir}); } catch (e) {}
+}
+
+function envoyerEcoute(pcm){
+  // Un paquet a la fois : si le serveur ralentit, on saute plutot que d'empiler.
+  if (!ecouteActive() || !ECOUTE_VOIX.envoie || ECOUTE_VOIX.enVol) { return; }
+  ECOUTE_VOIX.enVol = true;
+  var adresse = '/api/ecoute?client=' + ECOUTE_VOIX.client + (ECOUTE_VOIX.debut ? '&debut=1' : '');
+  ECOUTE_VOIX.debut = false;
+  fetch(adresse, {method: 'POST', body: pcm.buffer})
+    .then(function(r){ return r.json(); })
+    .then(function(d){
+      ECOUTE_VOIX.enVol = false;
+      if (!d || d.disponible === false) { manqueEcoute(); return; }
+      ECOUTE_VOIX.manques = 0;
+      ECOUTE_VOIX.prete = true;
+      // La duree de la voix en cours, et la decision, viennent du serveur : sous
+      // 0,8 s il repond « court » (un « hmm » de retour), au-dela il coupe. Le
+      // calcul n'est plus fait deux fois, et il se juge hors ligne sur les
+      // enregistrements (essais/juger-hums.py).
+      ECOUTE_VOIX.depuis = d.courante || 0;
+      // La decision se prend dans la reponse, pas sur l'horloge : fenetre cachee,
+      // l'horloge tombe a une seconde et la coupure arriverait trop tard.
+      if (etat === 'parle' && d.coupe && performance.now() - debutLecture > LECTURE_MIN) {
+        couper();
+      } else if (d.court) {
+        repondreHum(d.court);
+      }
+    })
+    .catch(function(){
+      ECOUTE_VOIX.enVol = false;
+      manqueEcoute();
+    });
+}
+
+// Un son court, un « hmm » : au lieu de se taire ou de tout couper, Mnemoptra
+// repond du meme ton — c'est l'ecoute active, et elle ne coute rien. Pendant
+// qu'il parle, il baisse sa propre voix le temps du son : il ne parle jamais
+// par-dessus.
+var SONS_HUM = ['/hum-1.wav', '/hum-2.wav'];
+var humTour = 0, audioHum = null, humQuand = 0, volumeAvant = null;
+
+function rendreVolume(){
+  if (volumeAvant === null) { return; }
+  try { if (audio) { audio.volume = volumeAvant; } } catch (e) {}
+  volumeAvant = null;
+}
+
+function repondreHum(duree){
+  var maintenant = performance.now();
+  // Un « hmm » toutes les deux secondes au plus : sans ca, un souffle coupe en
+  // morceaux ferait bavarder Mnemoptra tout seul.
+  if (maintenant - humQuand < 2000) { return; }
+  humQuand = maintenant;
+  try {
+    if (audioHum) { audioHum.pause(); }
+    audioHum = new Audio(SONS_HUM[humTour % SONS_HUM.length]);
+    humTour += 1;
+    audioHum.volume = 0.75;
+    if (etat === 'parle' && audio && !audio.paused) {
+      volumeAvant = (volumeAvant === null) ? audio.volume : volumeAvant;
+      audio.volume = Math.max(0.12, volumeAvant * 0.3);
+      audioHum.addEventListener('ended', rendreVolume);
+      setTimeout(rendreVolume, 1200);
+    }
+    audioHum.play().catch(function(){});
+  } catch (e) {}
+}
+
+function prendreEntree(){
+  // La mesure du fil audio peut se taire (contexte suspendu, appareil changé) :
+  // au bout de cinq secondes sans nouvelle, on repasse par l'analyseur plutôt
+  // que de croire à une voix qui ne s'arrête jamais.
+  if (mesurePrete && performance.now() - picEntreeQuand < 5000) {
+    return picEntree;
+  }
+  return niveauSecours;
+}
+
+function lireNiveau(analyse){
+  if (!analyse) { return 0; }
+  var d = new Uint8Array(analyse.fftSize);
+  analyse.getByteTimeDomainData(d);
+  var s = 0;
+  for (var i = 0; i < d.length; i++){ var v = (d[i] - 128) / 128; s += v * v; }
+  return Math.sqrt(s / d.length);
+}
+
+function demarrer(){
+  signale('');
+  navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true, noiseSuppression:true, autoGainControl:true}})
+    .then(function(media){
+      flux = media;
+      contexteAudio();
+      analyseEntree = contexte.createAnalyser();
+      analyseEntree.fftSize = 512;
+      sourceEntree = contexte.createMediaStreamSource(media);
+      sourceEntree.connect(analyseEntree);
+      brancherMesure();
+      actif = true;
+      ECOUTE.calibre = false;
+      calibrerBruit();
+      majBoutons();
+      afficher('ecoute');
+    })
+    .catch(function(){ signale('Le micro n’est pas autorisé — autorise-le dans Chrome (cadenas de l’adresse).'); });
+}
+
+function arreter(){
+  actif = false;
+  if (enregistreur && enregistreur.state === 'recording') { try { enregistreur.stop(); } catch (e) {} }
+  // On garde l'élément audio : le remettre à zéro cassait le lecteur au tour
+  // suivant (« Cannot read properties of null (reading 'src') », 27/10).
+  if (audio) { try { audio.pause(); } catch (e) {} }
+  if (flux) { flux.getTracks().forEach(function(p){ p.stop(); }); flux = null; }
+  analyseEntree = null;
+  ECOUTE.calibre = false;
+  document.getElementById('fini').hidden = true;
+  majBoutons();
+  afficher('veille');
+}
+
+function commencerEnregistrement(){
+  morceaux = [];
+  // La réponse d'avant ne s'efface PAS quand il reprend l'écoute (demandé le
+  // 02/12/2026). Un bruit qui l'interrompt doit au pire lui couper la voix, jamais
+  // lui retirer le texte : sans ça, une quinte de toux effaçait la réponse et, si
+  // la voix ne revenait pas, il n'avait plus rien à relire. Ce qui se dit ensuite
+  // la remplace au fur et à mesure ; tant qu'il n'y a rien de neuf, l'ancienne reste.
+  document.getElementById('dit').textContent = '';
+  var options = MediaRecorder.isTypeSupported('audio/webm;codecs=opus') ? {mimeType:'audio/webm;codecs=opus'} : {};
+  enregistreur = new MediaRecorder(flux, options);
+  enregistreur.ondataavailable = function(e){ if (e.data && e.data.size) { morceaux.push(e.data); } };
+  enregistreur.onstop = function(){
+    var bloc = new Blob(morceaux, {type:(morceaux[0] && morceaux[0].type) || 'audio/webm'});
+    morceaux = [];
+    if (bloc.size) { envoyerVoix(bloc); }
+  };
+  enregistreur.start();
+  document.getElementById('fini').hidden = false;
+  dernierSon = performance.now();
+}
+
+function envoyerVoix(bloc){
+  enCours = true;
+  afficher('reflechit');
+  fetch('/api/transcrire', {method:'POST', headers:{'Content-Type':'application/octet-stream'}, body:bloc})
+    .then(function(r){ return r.json().then(function(d){ return {ok:r.ok, d:d}; }); })
+    .then(function(res){
+      if (!res.ok) { throw new Error(res.d.erreur || 'transcription refusée'); }
+      var texte = (res.d.texte || '').trim();
+      if (!texte || texte.length < 2) { enCours = false; afficher(actif ? 'ecoute' : 'veille'); return; }
+      // Ce qu'il a dit reste affiché : si la voix ne sort pas, on a au moins ça.
+      document.getElementById('dit').textContent = texte;
+      // « Tu disais ? » : on reprend la suite coupee, sans modele et sans attente.
+      if (resteCoupe && estReprise(texte)) {
+        var suite = resteCoupe;
+        resteCoupe = null;
+        var recu = document.getElementById('recu');
+        if (recu) { recu.textContent = ''; }
+        afficher('parle');
+        return dire(suite.parts.join(' '));
+      }
+      // Une autre question : le fil precedent est abandonne, il l'a demande.
+      return demander(texte);
+    })
+    .catch(function(err){ signale(err.message || 'Je n’ai pas entendu.'); enCours = false; afficher(actif ? 'ecoute' : 'veille'); });
+}
+
+// -- la réponse au fil de l'eau --------------------------------------------
+// Le modèle met une à cinq secondes à écrire sa réponse ; attendre la fin pour
+// commencer à parler ajoutait toute cette attente au premier son. La route
+// /api/demander/flux rend le texte par morceaux : dès qu'une phrase est finie,
+// elle part à la voix, et la suivante se fabrique pendant que celle-ci se joue.
+
+// Les phrases terminées d'un texte encore en train d'arriver. La dernière peut
+// être incomplète : on la garde pour le morceau suivant.
+// Une seule prise pour toute la reponse : la voix garde une seule couleur
+// d un bout a l autre (essaye le 21/11). Les phrases separees repartaient
+// chacune de zero, d ou les sauts de ton et de rythme.
+var VOIX_EN_UNE_SEULE_PRISE = true;
+
+// Passe d une liste de phrases a des paquets d au plus "max" caracteres : une
+// seule demande par paquet, jamais coupee au milieu d une phrase.
+function grossesPhrases(texte, max){
+  var morceaux = decouper(texte), paquets = [], courant = "";
+  morceaux.forEach(function(p){
+    if (courant && (courant + " " + p).length > max) { paquets.push(courant); courant = p; }
+    else { courant = courant ? courant + " " + p : p; }
+  });
+  if (courant) { paquets.push(courant); }
+  return paquets.length ? paquets : [texte];
+}
+
+function phrasesFines(texte){
+  var parts = decouper(texte);
+  if (parts.length && !/[.!?…]$/.test(parts[parts.length - 1])) { parts.pop(); }
+  return parts;
+}
+
+// Nombre de phrases parties a la voix depuis le debut du flux. Sert a ne jamais
+// rejouer la reponse entiere apres en avoir deja dit un morceau.
+var fluxAJoue = 0;
+
+// Une nouvelle question abandonne la suite gardee, et efface la ligne qui
+// l'annoncait : sinon « coupe — dis tu disais ? » reste affichee alors que
+// « tu disais ? » ne reprendrait plus rien (vu a l'ecran le 03/11/2026).
+function abandonnerSuite(){
+  if (!resteCoupe) { return; }
+  resteCoupe = null;
+  var recu = document.getElementById('recu');
+  if (recu) { recu.textContent = ''; }
+}
+
+function demander(texte){
+  abandonnerSuite();
+  return demanderFlux(texte).catch(function(erreur){
+    if (fluxAJoue) {
+      // Il en a deja entendu un morceau : l'ancien chemin le ferait repeter.
+      enCours = false;
+      afficher(actif ? 'ecoute' : 'veille');
+      throw erreur;
+    }
+    return demanderEntier(texte);
+  });
+}
+
+function demanderEntier(texte){
+  return fetch('/api/demander', {method:'POST', headers:{'Content-Type':'application/json'},
+                                 body:JSON.stringify({question:texte})})
+    .then(function(r){ return r.json().then(function(d){ return {ok:r.ok, d:d}; }); })
+    .then(function(res){
+      if (!res.ok) { throw new Error(res.d.erreur || 'réponse refusée'); }
+      var reponse = (res.d.reponse || '').trim();
+      if (!reponse) { throw new Error('réponse vide'); }
+      // La réponse s'écrit d'abord, puis se dit : une panne de voix ne doit
+      // jamais faire disparaître ce qu'il vient de répondre.
+      document.getElementById('reponse').textContent = reponse;
+      return dire(reponse);
+    });
+}
+
+async function demanderFlux(texte){
+  var monTour = ++lecture;
+  var reponse = await fetch('/api/demander/flux', {method:'POST',
+    headers:{'Content-Type':'application/json'}, body:JSON.stringify({question:texte})});
+  if (!reponse.ok || !reponse.body || !reponse.body.getReader) {
+    throw new Error('flux indisponible');
+  }
+  fluxAJoue = 0;
+  var lecteur = reponse.body.getReader();
+  var decodeur = new TextDecoder('utf-8');
+  var tampon = '', affiche = '', emis = 0, final = null;
+  var phrases = [];
+  var chaine = Promise.resolve();
+  var zone = document.getElementById('reponse');
+
+  function ajouter(phrase){
+    // Coupé : la suite ne se dit pas, mais elle ne se perd pas non plus — elle
+    // s'ajoute au reste gardé pour « tu disais ? ».
+    if (monTour !== lecture) {
+      if (resteCoupe) { resteCoupe.parts.push(phrase); }
+      return;
+    }
+    phrases.push(phrase);
+    fluxAJoue += 1;
+    var rang = phrases.length - 1;
+    var bloc = demanderAudio(phrase);       // fabriquée pendant que la précédente se joue
+    chaine = chaine.then(function(){
+      if (monTour !== lecture) { return; }
+      paroleEnCours = {parts: phrases.slice(), rang: rang, texte: affiche};
+      return bloc.then(function(a){
+        if (monTour === lecture) { return jouerBloc(a, monTour); }
+      }).catch(function(){});
+    });
+  }
+
+  function morceau(objet){
+    if (objet.t) {
+      affiche += objet.t;
+      zone.textContent = affiche;           // ce qui s'écrit arrive avant ce qui se dit
+      var fines = phrasesFines(affiche);
+      if (!VOIX_EN_UNE_SEULE_PRISE) {
+        while (emis < fines.length) { ajouter(fines[emis]); emis += 1; }
+      }
+    } else if (objet.fin_flux) {
+      final = objet;
+    } else if (objet.erreur) {
+      throw new Error(objet.erreur);
+    }
+  }
+
+  // On lit jusqu'au bout même s'il a coupé : le modèle a déjà produit la suite,
+  // et c'est elle qui sera reprise. La lecture ne joue plus rien, elle note.
+  while (true) {
+    var lu = await lecteur.read();
+    if (lu.done) { break; }
+    tampon += decodeur.decode(lu.value, {stream: true});
+    var lignes = tampon.split('\n');
+    tampon = lignes.pop();
+    for (var i = 0; i < lignes.length; i++) {
+      if (!lignes[i].trim()) { continue; }
+      var objet;
+      try { objet = JSON.parse(lignes[i]); } catch (e) { continue; }
+      morceau(objet);
+    }
+  }
+  if (final && final.reponse) {
+    zone.textContent = final.reponse;
+    // Le flux peut s'arreter avant d'avoir rendu la derniere phrase : ce que le
+    // texte definitif porte en plus du texte arrive se dit ici (vu le 21/11).
+    var restant = final.reponse.trim();
+    if (affiche.trim() && restant.indexOf(affiche.trim()) === 0) {
+      restant = restant.slice(affiche.trim().length).trim();
+    } else if (restant === affiche.trim()) {
+      restant = '';
+    }
+    if (restant) { ajouter(restant); }
+  }
+  await chaine;
+  if (monTour !== lecture) { return; }
+  paroleEnCours = null;
+  enCours = false;
+  afficher(actif ? 'ecoute' : 'veille');
+  if (!phrases.length) {
+    // Rien n'a pu être joué (aucune phrase finie, flux muet) : la réponse est
+    // pourtant là, on la dit par le chemin entier plutôt que de rester muet.
+    if (final && final.reponse) { return dire(final.reponse); }
+    throw new Error('réponse vide');
+  }
+}
+
+var lecture = 0;
+
+function decouper(texte){
+  texte = String(texte || "").replace(/\s+/g, " ");
+  var morceaux = texte.replace(/\s+/g, " ").split(/(?<=[.!?…])\s+/);
+  var sortie = [];
+  for (var i = 0; i < morceaux.length; i++) {
+    var p = morceaux[i].trim();
+    if (!p) { continue; }
+    if (sortie.length && p.length < 25 && sortie[sortie.length - 1].length < 160) {
+      sortie[sortie.length - 1] = sortie[sortie.length - 1] + " " + p;
+    } else { sortie.push(p); }
+  }
+  return sortie.length ? sortie : [texte];
+}
+
+async function demanderAudio(phrase){
+  var r = await fetch("/api/parler", {method:"POST", headers:{"Content-Type":"application/json"},
+                                       body:JSON.stringify({texte: phrase.slice(0, 600)})});
+  if (!r.ok) { throw new Error("la voix se prépare encore"); }
+  return r.blob();
+}
+
+function jouerBloc(bloc, identifiant){
+  return new Promise(function(resoudre){
+    if (!audio) {
+      // Filet : si l'élément a disparu, on le refait et on rebranche la source.
+      audio = new Audio();
+      sourceAudio = null;
+    }
+    if (!sourceAudio) {
+      sourceAudio = contexteAudio().createMediaElementSource(audio);
+      analyseSortie = contexte.createAnalyser();
+      analyseSortie.fftSize = 512;
+      sourceAudio.connect(analyseSortie);
+      analyseSortie.connect(contexte.destination);
+    }
+    if (audio.src) { URL.revokeObjectURL(audio.src); }
+    audio.src = URL.createObjectURL(bloc);
+    audio.onended = function(){ resoudre(); };
+    audio.onerror = function(){ resoudre(); };
+    debutLecture = performance.now();
+    interruptionDepuis = 0;
+    afficher("parle");
+    audio.play().catch(function(){ resoudre(); });
+  });
+}
+
+// Ce qui reste a dire, quand il est coupe en pleine phrase. « Et sinon, tu
+// disais ? » le reprend : la suite est deja ecrite, elle ne repasse pas par le
+// modele et ne coute rien. Une autre question la jette.
+var resteCoupe = null;
+var paroleEnCours = null;
+
+function estReprise(texte){
+  var t = String(texte || '').toLowerCase();
+  // Pas de « et sinon » seul : « et sinon, comment ça va ? » est une vraie
+  // question, pas une demande de suite. « tu disais » suffit a les distinguer.
+  return /(tu disais|t['’ ]?allais dire|tu allais dire|la suite|continue|reprends)/.test(t);
+}
+
+async function dire(texte){
+  var monTour = ++lecture;
+  var parts = VOIX_EN_UNE_SEULE_PRISE ? grossesPhrases(texte, 500) : decouper(texte);
+  paroleEnCours = {parts: parts, rang: 0, texte: texte};
+  // Toutes les phrases partent en fabrication tout de suite ; le worker les
+  // traite dans l ordre, donc la deuxième est prête quand la première finit.
+  var attentes = parts.map(function (p) { return demanderAudio(p); });
+  try {
+    for (var i = 0; i < attentes.length; i++) {
+      var bloc = await attentes[i];
+      if (monTour !== lecture) { return; }
+      if (paroleEnCours) { paroleEnCours.rang = i; }
+      await jouerBloc(bloc, monTour);
+      if (monTour !== lecture) { return; }
+    }
+    paroleEnCours = null;
+    enCours = false;
+    afficher(actif ? "ecoute" : "veille");
+  } catch (err) {
+    // Plus de voix et pas de texte affiché : on le montre, sinon il ne reste rien.
+    if (!document.body.classList.contains('texte')) { montrerTexte(true); }
+    signale(err.message + " — « " + texte.slice(0, 120) + " »");
+    enCours = false;
+    setTimeout(function(){ afficher(actif ? "ecoute" : "veille"); }, 2500);
+  }
+}
+
+function couper(){
+  lecture += 1;
+  if (audio) { try { audio.pause(); } catch (e) {} }
+  // Ce qui restait a dire ne se perd pas : il est garde pour « tu disais ? ».
+  if (paroleEnCours && paroleEnCours.rang < paroleEnCours.parts.length) {
+    resteCoupe = {parts: paroleEnCours.parts.slice(paroleEnCours.rang),
+                  texte: paroleEnCours.texte};
+    var recu = document.getElementById('recu');
+    if (recu) { recu.textContent = 'coupé — dis « tu disais ? » pour la suite'; }
+  }
+  paroleEnCours = null;
+  enCours = false;
+  afficher(actif ? 'ecoute' : 'veille');
+}
+
+// Le rangement à la demande : mêmes gestes qu'une fin de conversation, mais on
+// reste dedans — le reçu dit ce qui a été écrit, sans changer de page.
+// « arrêter » ferme vraiment : il range, il écrit le résumé, et la conversation
+// suivante repart à neuf. C'est le pendant du mot de fin, à la main.
+function terminer(){
+  // La conversation ferme : la suite gardee n'a plus de fil ou se reprendre.
+  abandonnerSuite();
+  var recu = document.getElementById('recu');
+  recu.textContent = 'je range et je ferme…';
+  arreter();
+  fetch('/api/terminer', {method: 'POST'})
+    .then(function(r){ return r.json(); })
+    .then(function(d){
+      document.getElementById('dit').textContent = '';
+      recu.textContent = (d.texte || 'conversation rangée') + ' — la prochaine repart à neuf';
+    })
+    .catch(function(){ recu.textContent = 'la fermeture n’a pas répondu'; });
+}
+
+document.getElementById('parler').addEventListener('click', demarrer);
+document.getElementById('pause').addEventListener('click', arreter);
+majBoutons();
+document.getElementById('couper').addEventListener('click', couper);
+document.getElementById('fini').addEventListener('click', finirTour);
+document.getElementById('terminer').addEventListener('click', terminer);
+document.addEventListener('keydown', function(e){
+  if (e.key === 'Enter' && actif && etat === 'ecoute' && !document.getElementById('fini').hidden) {
+    e.preventDefault(); finirTour();
+  }
+});
+
+var boutonTexte = document.getElementById('texte');
+function montrerTexte(oui){
+  document.body.classList.toggle('texte', !!oui);
+  boutonTexte.setAttribute('aria-pressed', oui ? 'true' : 'false');
+  boutonTexte.classList.toggle('on', !!oui);
+  try { localStorage.setItem('miroir.texte', oui ? '1' : '0'); } catch (e) {}
+}
+var texteVoulu = false;
+try { texteVoulu = localStorage.getItem('miroir.texte') === '1'; } catch (e) {}
+montrerTexte(texteVoulu);
+boutonTexte.addEventListener('click', function(){
+  montrerTexte(!document.body.classList.contains('texte'));
+});
+// -- le déroulé de la conversation active ---------------------------------
+// Toute la conversation depuis le démarrage, pas seulement la dernière réponse :
+// en pause, il remonte le fil pour relire ce qui s'est dit (demandé le 02/12/2026).
+// Le panneau se pose par-dessus l'orbe ; l'ouvrir ne change rien à l'écoute.
+function ouvrirDeroule(){
+  fetch('/api/fil').then(function(r){ return r.json(); }).then(function(d){
+    var zone = document.getElementById('deroule-tours');
+    var tours = (d && d.tours) || [];
+    zone.textContent = '';
+    if (!tours.length) {
+      var vide = document.createElement('p');
+      vide.className = 'vide';
+      vide.textContent = 'Rien encore dit dans cette conversation.';
+      zone.appendChild(vide);
+    }
+    tours.forEach(function(tour){
+      var bloc = document.createElement('div');
+      bloc.className = 'tour ' + (tour.role === 'moi' ? 'moi' : 'miroir');
+      var qui = document.createElement('span');
+      qui.className = 'qui';
+      qui.textContent = (tour.role === 'moi' ? 'toi' : 'le miroir');
+      var dire = document.createElement('div');
+      dire.className = 'dire';
+      dire.textContent = tour.texte || '';
+      bloc.appendChild(qui);
+      bloc.appendChild(dire);
+      zone.appendChild(bloc);
+    });
+    document.body.classList.add('deroule');
+    var panneau = document.getElementById('deroule');
+    panneau.scrollTop = panneau.scrollHeight;   // on arrive sur la fin, on remonte
+    document.getElementById('fermer-deroule').focus();
+  }).catch(function(){ signale('le déroulé ne répond pas'); });
+}
+function fermerDeroule(){
+  document.body.classList.remove('deroule');
+  document.getElementById('deroule-btn').focus();
+}
+document.getElementById('deroule-btn').addEventListener('click', ouvrirDeroule);
+document.getElementById('fermer-deroule').addEventListener('click', fermerDeroule);
+
+document.addEventListener('keydown', function(e){
+  if (e.key !== 'Escape') { return; }
+  // Échap ferme d'abord le déroulé : sinon, en pleine relecture, il couperait la voix.
+  if (document.body.classList.contains('deroule')) { fermerDeroule(); return; }
+  couper();
+});
+if (location.search.indexOf('auto=1') >= 0) { setTimeout(demarrer, 600); }
+// Pour les captures et les essais : ?etat=ecoute montre l'orbe dans cet état.
+var etatDemande = /[?&]etat=([a-z]+)/.exec(location.search);
+if (etatDemande && COULEURS[etatDemande[1]]) {
+  // Les couleurs sont posées tout de suite : une capture de cet état ne doit pas
+  // montrer le trajet depuis la veille.
+  afficher(etatDemande[1]);
+  var c0 = COULEURS[etatDemande[1]];
+  colA = hsl(c0.h, 0.55, 0.50);
+  colB = hsl(c0.a, 0.65, 0.58);
+}
+
+// -- le tour de parole, sur une horloge, pas sur le dessin -----------------
+// Il a vécu dans image(), donc dans requestAnimationFrame : fenêtre cachée,
+// plus rien ne partait. Il vit ici, appelé par une horloge, et lit la mesure
+// du fil audio.
+function penser(maintenant, entree){
+  if (typeof maintenant !== 'number') { maintenant = performance.now(); }
+  if (contexte && contexte.state === 'suspended') { try { contexte.resume(); } catch (e) {} }
+  if (typeof entree !== 'number') {
+    niveauSecours = lireNiveau(analyseEntree);
+    entree = prendreEntree();
+  }
+
+  // la parole : on l'écoute tant qu'il parle, et on attend qu'il ait fini
+  if (actif && analyseEntree && ECOUTE.calibre && etat === 'ecoute' && !enCours && !envoiEnCours) {
+    var etape = tourDeParole(entree, maintenant, !!(enregistreur && enregistreur.state === 'recording'));
+    if (etape === 'commencer') {
+      commencerEnregistrement();
+    } else if (etape === 'finir') {
+      finirTour();
+    }
+    // Pendant qu'il réfléchit, on le dit : ça évite de croire qu'il faut se presser.
+    var libelle = document.getElementById('etat');
+    if (DEBUG) {
+      // ?debug=1 : les chiffres du micro, pour comprendre une coupure.
+      libelle.textContent = 'niv ' + Math.round(entree * 1000)
+        + ' · parole ' + Math.round(ECOUTE.seuilParole * 1000)
+        + ' · silence ' + Math.round(ECOUTE.seuilSilence * 1000)
+        + ' · attente ' + (ECOUTE.attente / 1000).toFixed(1) + ' s'
+        + ' · voix ' + ECOUTE_VOIX.depuis.toFixed(2) + ' s';
+    } else if (etape === 'silence' && ECOUTE.debutPause && maintenant - ECOUTE.debutPause > 900) {
+      // La jauge : le temps qu'il a déjà parlé, pour qu'il sache où il en est.
+      libelle.textContent = 'je t’écoute encore · ' + dureeParole() + ' s';
+    } else if (etape === 'parler') {
+      libelle.textContent = 'je t’écoute · ' + dureeParole() + ' s';
+    }
+  }
+
+  // il parle : l'utilisateur peut le couper
+  if (etat === 'parle' && actif && analyseEntree) {
+    brancherEcoute(true);
+    var depuis = maintenant - debutLecture;
+    // Avec le detecteur : un quart de seconde de voix continue suffit, et un
+    // bruit n'y compte pas. Sans lui : l'ancienne regle du niveau.
+    var entendu = ecouteActive() ? (ECOUTE_VOIX.depuis >= 0.25)
+                                 : (entree > seuilInterruption);
+    if (depuis > LECTURE_MIN && entendu) {
+      if (ecouteActive()) {
+        couper();
+        interruptionDepuis = 0;
+      } else {
+        interruptionDepuis = interruptionDepuis || maintenant;
+        if (maintenant - interruptionDepuis > 250) {
+          couper();
+          interruptionDepuis = 0;
+        }
+      }
+    } else {
+      interruptionDepuis = 0;
+    }
+  } else {
+    brancherEcoute(false);
+  }
+
+  // On redemande le pic : le fil audio le remet à zéro, donc chaque tour mesure
+  // bien les 60 ms qui viennent de s'écouler (une seconde quand la fenêtre est
+  // cachée), sans perdre une syllabe au passage.
+  if (mesurePrete) { try { noeudMesure.port.postMessage(0); } catch (e) {} }
+}
+
+function image(ms){
+  if (!gl || !prog) { return; }
+  var maintenant = (typeof ms === 'number' && !isNaN(ms)) ? ms : performance.now();
+  var dt = Math.min(0.05, Math.max(0, (maintenant - dernier) / 1000));
+  dernier = maintenant; t += dt;
+
+  var entree = lireNiveau(analyseEntree);
+  var sortie = lireNiveau(analyseSortie);
+  var c = COULEURS[etat] || COULEURS.veille;
+
+  var cible = (etat === 'parle') ? sortie : entree;
+  var souhaite = (etat === 'veille') ? (0.09 + 0.05 * Math.sin(t * 0.8)) : Math.min(1, cible * 4.2);
+  niveau += (souhaite - niveau) * Math.min(1, dt * 10);
+
+  var A = hsl(c.h, 0.55, 0.50), B = hsl(c.a, 0.65, 0.58);
+  var k = 1 - Math.pow(0.002, dt);
+  for (var j = 0; j < 3; j++){ colA[j] += (A[j] - colA[j]) * k; colB[j] += (B[j] - colB[j]) * k; }
+
+  gl.uniform2f(U.res, canevas.width, canevas.height);
+  gl.uniform1f(U.time, t);
+  gl.uniform1f(U.level, niveau);
+  gl.uniform1f(U.energy, c.e);
+  gl.uniform3f(U.colA, colA[0], colA[1], colA[2]);
+  gl.uniform3f(U.colB, colB[0], colB[1], colB[2]);
+  gl.clearColor(0, 0, 0, 0);
+  gl.clear(gl.COLOR_BUFFER_BIT);
+  gl.drawArrays(gl.TRIANGLES, 0, 3);
+  requestAnimationFrame(image);
+}
+
+requestAnimationFrame(image);
+
+// L'horloge du tour de parole : 60 ms devant la fenêtre, une seconde quand
+// elle est cachée — largement assez pour une attente de deux à quatre secondes.
+setInterval(penser, 60);
+// Au retour sur la fenêtre, on tranche tout de suite plutôt que d'attendre le
+// prochain tour d'horloge : la décision était déjà mûre.
+document.addEventListener('visibilitychange', function(){
+  if (!document.hidden) { penser(); }
+});
+</script>
+<script src="/reglages.js"></script>
+
+<script>
+// Fermer la page, c'est finir la conversation : le serveur range la journée sans nous attendre.
+// Le fil, lui, ne se ferme pas ici — un simple rechargement de page ne doit pas le couper en deux.
+window.addEventListener("pagehide", function () {
+  try { navigator.sendBeacon("/api/fin", ""); } catch (erreur) {}
+});
+</script>
+</body></html>
