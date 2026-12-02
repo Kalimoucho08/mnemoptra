@@ -48,7 +48,8 @@ def principal():
     chemin_voix = modele.get_voice_path(options.voix)
     # Le conditionnement de la voix ne dépend pas du texte : on le calcule une fois.
     attributs_voix = modele.make_condition_attributes([chemin_voix], cfg_coef=2.0)
-    dire({"event": "ready", "appareil": str(peripherique), "chargement_s": round(time.time() - debut, 1)})
+    dire({"event": "ready", "appareil": str(peripherique), "voix": str(options.voix),
+          "chargement_s": round(time.time() - debut, 1)})
 
     for ligne in sys.stdin:
         ligne = ligne.strip()
