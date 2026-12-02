@@ -1233,8 +1233,12 @@ class Mnemoptra(BaseHTTPRequestHandler):
             demande = json.loads(self.rfile.read(longueur).decode("utf-8"))
         except (ValueError, UnicodeDecodeError):
             return self._json(400, {"erreur": "demande illisible"})
-        ok = faits.annuler(int(demande.get("numero", -1)), str(demande.get("raison") or ""),
-                          str(demande.get("texte") or "") or None)
+        try:
+            numero = int(demande.get("numero", -1))
+        except (TypeError, ValueError):
+            return self._json(400, {"erreur": "numéro illisible"})
+        ok = faits.annuler(numero, str(demande.get("raison") or ""),
+                           str(demande.get("texte") or "") or None)
         return self._json(200 if ok else 400, {"ok": ok, "faits": faits.lire()})
 
     def _supprimer_fait(self):
@@ -1242,8 +1246,18 @@ class Mnemoptra(BaseHTTPRequestHandler):
         demande = self._corps_json()
         if demande is None:
             return None
-        ok = faits.supprimer(int(demande.get("numero", -1)),
-                             str(demande.get("texte") or "") or None)
+        if not isinstance(demande, dict):
+            return self._json(400, {"erreur": "demande illisible"})
+        try:
+            numero = int(demande.get("numero", -1))
+        except (TypeError, ValueError):
+            return self._json(400, {"erreur": "numéro illisible"})
+        texte = str(demande.get("texte") or "").strip()
+        if not texte:
+            # Sans le texte, on effacerait une ligne au seul numéro, et le
+            # numéro glisse quand une ligne est ajoutée ou barrée ailleurs.
+            return self._json(400, {"erreur": "il manque le texte du fait"})
+        ok = faits.supprimer(numero, texte)
         return self._json(200 if ok else 400, {"ok": ok, "faits": faits.lire()})
 
     def _corps_json(self, maximum=None):
@@ -1315,14 +1329,12 @@ class Mnemoptra(BaseHTTPRequestHandler):
 
     def _effacer(self):
         """Efface conversations, faits ou tout — sans retour possible."""
-        longueur = int(self.headers.get("Content-Length") or 0)
-        if longueur <= 0 or longueur > 4096:
-            return self._json(413, {"erreur": "demande trop longue"})
-        try:
-            demande = json.loads(self.rfile.read(longueur).decode("utf-8"))
-        except (ValueError, UnicodeDecodeError):
+        demande = self._corps_json(4096)
+        if demande is None:
+            return None
+        if not isinstance(demande, dict):
             return self._json(400, {"erreur": "demande illisible"})
-        quoi = (demande.get("quoi") or "").strip()
+        quoi = str(demande.get("quoi") or "").strip()
         if quoi == "conversations":
             return self._json(200, effacement.conversations())
         if quoi == "faits":
@@ -1333,12 +1345,10 @@ class Mnemoptra(BaseHTTPRequestHandler):
 
     def _effacer_fichier(self):
         """Efface une seule trace (une conversation close, un résumé)."""
-        longueur = int(self.headers.get("Content-Length") or 0)
-        if longueur <= 0 or longueur > 4096:
-            return self._json(413, {"erreur": "demande trop longue"})
-        try:
-            demande = json.loads(self.rfile.read(longueur).decode("utf-8"))
-        except (ValueError, UnicodeDecodeError):
+        demande = self._corps_json(4096)
+        if demande is None:
+            return None
+        if not isinstance(demande, dict):
             return self._json(400, {"erreur": "demande illisible"})
         try:
             bilan = effacement.supprimer_fichier(demande.get("nom"))

@@ -272,7 +272,7 @@ float fbm(vec2 p){
 void main(){
   vec2 uv = (gl_FragCoord.xy - 0.5 * u_res) / min(u_res.x, u_res.y) * 2.0;
   float r = length(uv);
-  float t = u_time;
+  float t = (u_time) * (0.85 + 0.40 * u_energy);
   float lvl = clamp(u_level, 0.0, 1.0);
   float R = 0.60 + 0.13 * lvl + 0.03 * sin(t * 1.4);
   float n = fbm(uv * 2.3 + vec2(0.0, t * 0.22)) - 0.5;
@@ -296,7 +296,8 @@ void main(){
   vec2 rf = uv - vec2(-0.26, 0.30);
   c += vec3(1.0) * exp(-dot(rf, rf) * 40.0) * 0.75;
   // Caustique au sol, sous la goutte.
-  float sol = exp(-pow((r - bord * 1.5) / 0.15, 2.0)) * smoothstep(0.05, 0.6, uv.y);
+  float ecart = (r - bord * 1.5) / 0.15;
+  float sol = exp(-ecart * ecart) * smoothstep(0.05, 0.6, uv.y);
   c += u_colA * sol * 0.18 * (0.5 + lvl);
   c += mix(u_colA, vec3(1.0), 0.45) * exp(-abs(d) * 22.0) * (0.55 + 0.9 * lvl);
   a = max(a, exp(-abs(d) * 18.0) * 0.8);
@@ -333,7 +334,7 @@ float fbm(vec2 p){
 void main(){
   vec2 uv = (gl_FragCoord.xy - 0.5 * u_res) / min(u_res.x, u_res.y) * 2.0;
   float r = length(uv);
-  float t = u_time * 0.18;
+  float t = (u_time * 0.18) * (0.85 + 0.40 * u_energy);
   float lvl = clamp(u_level, 0.0, 1.0);
   float R = 0.94 - 0.10 * lvl;
   vec2 p = uv * 1.5;
@@ -384,7 +385,7 @@ float fbm(vec2 p){
 // se touche et le pont s'allume quand la voix monte.
 void main(){
   vec2 uv = (gl_FragCoord.xy - 0.5 * u_res) / min(u_res.x, u_res.y) * 2.0;
-  float t = u_time;
+  float t = (u_time) * (0.85 + 0.40 * u_energy);
   float lvl = clamp(u_level, 0.0, 1.0);
   float orbite = 0.34 - 0.06 * lvl;
   vec2 a = vec2(cos(t * 0.55), sin(t * 0.55)) * orbite;
@@ -439,7 +440,7 @@ float fbm(vec2 p){
 void main(){
   vec2 uv = (gl_FragCoord.xy - 0.5 * u_res) / min(u_res.x, u_res.y) * 2.0;
   float r = length(uv);
-  float t = u_time;
+  float t = (u_time) * (0.85 + 0.40 * u_energy);
   float lvl = clamp(u_level, 0.0, 1.0);
   float R = 0.74 + 0.04 * lvl + 0.010 * sin(t * 0.9);
   float d = r - R;
@@ -460,6 +461,7 @@ void main(){
   float remous = fbm(uv * 1.9 + vec2(t * 0.08, 0.0));
   c += mix(u_colA, teinte, 0.6) * smoothstep(0.42, 0.86, remous) * dedans
      * 0.30 * (0.45 + 0.75 * lvl);
+  c += u_colB * dedans * 0.06 * (0.4 + lvl);
   vec2 r1 = uv - vec2(-0.30, 0.34);
   c += vec3(1.0) * exp(-dot(r1, r1) * 30.0) * (0.30 + 0.30 * lvl);
   vec2 r2 = uv - vec2(0.33, -0.31);
@@ -497,7 +499,7 @@ float fbm(vec2 p){
 void main(){
   vec2 uv = (gl_FragCoord.xy - 0.5 * u_res) / min(u_res.x, u_res.y) * 2.0;
   float r = length(uv);
-  float t = u_time;
+  float t = (u_time) * (0.85 + 0.40 * u_energy);
   float lvl = clamp(u_level, 0.0, 1.0);
   float R = 0.66 + 0.03 * lvl;
   float d = r - R;
@@ -552,7 +554,7 @@ float fbm(vec2 p){
 void main(){
   vec2 uv = (gl_FragCoord.xy - 0.5 * u_res) / min(u_res.x, u_res.y) * 2.0;
   float r = length(uv);
-  float t = u_time;
+  float t = (u_time) * (0.85 + 0.40 * u_energy);
   float lvl = clamp(u_level, 0.0, 1.0);
   float R = 0.66 + 0.02 * sin(t * 1.1) + 0.05 * lvl;
   float d = r - R;
@@ -563,6 +565,7 @@ void main(){
   float bat = 0.30 + 0.15 * lvl + 0.03 * sin(t * 1.7);
   float coeur = exp(-pow(r / bat, 2.0) * 2.0);
   c += mix(vec3(1.0, 0.68, 0.32), u_colA, 0.45) * coeur * (0.65 + 1.7 * lvl);
+  c += u_colB * coeur * 0.30 * (0.4 + lvl);
   float veine = fbm(uv * 4.5 + vec2(0.0, t * 0.18));
   c += vec3(0.55, 0.76, 1.0) * smoothstep(0.58, 0.74, veine) * 0.16
        * clamp(-d * 4.0, 0.0, 1.0);
@@ -602,11 +605,12 @@ float fbm(vec2 p){
 void main(){
   vec2 uv = (gl_FragCoord.xy - 0.5 * u_res) / min(u_res.x, u_res.y) * 2.0;
   float r = length(uv);
-  float t = u_time * 0.40;
+  float t = (u_time * 0.40) * (0.85 + 0.40 * u_energy);
   float lvl = clamp(u_level, 0.0, 1.0);
   float disque = 1.0 - smoothstep(0.86, 1.06, r);
   // Un horizon bas d'ou partent les rideaux.
-  float horizon = exp(-pow((uv.y + 0.62) / 0.13, 2.0)) * smoothstep(0.95, 0.25, abs(uv.x));
+  float hv = (uv.y + 0.62) / 0.13;
+  float horizon = exp(-hv * hv) * (1.0 - smoothstep(0.25, 0.95, abs(uv.x)));
   vec3 c = mix(u_colA, u_colB, 0.5) * horizon * (0.10 + 0.55 * lvl) * disque;
   float a = horizon * 0.20 * (0.4 + lvl) * disque;
   for (int i = 0; i < 7; i++) {
@@ -616,7 +620,8 @@ void main(){
             - 0.22 * (fbm(vec2(fi * 3.7, t * 0.9 + fi)) - 0.5) * 2.0
             - 0.10 * (fbm(vec2(uv.y * 1.1 + fi * 2.3, t * 0.7)) - 0.5) * 2.0;
     float largeur = 0.045 + 0.020 * fract(fi * 0.37);
-    float ruban = exp(-pow(x / largeur, 2.0));
+    float rx = x / largeur;
+    float ruban = exp(-rx * rx);
     float montee = smoothstep(-0.62, 0.10 + 0.75 * lvl, uv.y);
     float effiloche = 1.0 - 0.70 * smoothstep(0.05, 0.90, uv.y);
     float striure = 0.45 + 0.55 * noise(vec2(fi * 9.1, uv.y * 1.4 + t * 2.4));
@@ -671,7 +676,12 @@ function lier(idFragment){
   gl.attachShader(programme, compiler(gl.FRAGMENT_SHADER, source(idFragment)));
   gl.linkProgram(programme);
   if (!gl.getProgramParameter(programme, gl.LINK_STATUS)) {
+    // Un shader casse laissait un écran noir sans un mot : on le dit, et
+    // l'orbe précédente reste à l'écran (le 02/12/2026).
     console.error(gl.getProgramInfoLog(programme));
+    var dire = document.getElementById('reponse');
+    if (dire) { dire.textContent = "Cette orbe ne se dessine pas (shader refusé) — " + idFragment; }
+    return null;
   }
   return {programme: programme, uniforms: {
     res: gl.getUniformLocation(programme,'u_res'), time: gl.getUniformLocation(programme,'u_time'),
@@ -702,6 +712,7 @@ function choisirOrbe(cle){
   courant = choix;
   if (gl) {
     var lie = lier(choix.frag);
+    if (!lie) { return choix; }  // le shader a été refusé : on garde l'orbe d'avant
     prog = lie.programme;
     U = lie.uniforms;
     gl.useProgram(prog);

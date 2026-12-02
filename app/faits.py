@@ -287,9 +287,11 @@ def supprimer(numero, texte_attendu=None):
         if numero < 0 or numero >= len(lignes) or not lignes[numero].startswith("- "):
             return False
         if texte_attendu:
-            corps_lu = re.sub(r"^-\s+(~~)?\s*\*\*[^*]+\*\*\s*·\s*", "", lignes[numero])
-            corps_lu = corps_lu.split(" · *")[0].replace("~~", "").strip()
-            if " ".join(corps_lu.split()) != " ".join(str(texte_attendu).split()):
+            # On compare au texte que la page affiche — celui de lire(), barré
+            # ou non — et non à la ligne brute, sinon un fait barré refuserait
+            # de s'effacer (mesure du 02/12/2026).
+            corps_lu = " ".join(nettoyage.nettoyer(_corps_de(lignes[numero])).split())
+            if corps_lu != " ".join(str(texte_attendu).split()):
                 return False
         _reecrire(lignes[:numero] + lignes[numero + 1:])
         return True

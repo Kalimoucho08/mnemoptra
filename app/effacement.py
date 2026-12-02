@@ -1,67 +1,88 @@
-"""Effacer, pour de vrai — conversations, faits, souvenirs.
+"""Effacer, pour de vrai — conversations, faits, fiches, souvenirs.
 
 Miroir barre et corrige : une ligne fausse reste lisible, avec sa date. Ici,
 Mnemoptra est un outil d'essai, et son propriétaire veut pouvoir tout jeter :
-ses conversations de test, un fait faux, ou la mémoire entière (demandé le
-02/12/2026).
+ses conversations de test, un fait faux, ou la mémoire entière, sans jamais
+toucher aux clés d'API (demandé le 02/12/2026).
 
-Ce module ne fait que des suppressions, il rend toujours un compte de ce qui
-restait avant et de ce qu'il reste après : une suppression qu'on ne peut pas
-mesurer est une suppression qu'on croit faite.
+Une suppression se mesure : chaque fonction rend le nombre de fichiers partis,
+le nombre d'échecs, et ce qui reste. Un échec avalé en silence ferait croire à
+une mémoire vide qui ne l'est pas (revue du 02/12/2026).
 """
 import os
-import shutil
 
 import faits
 import fil
 
 RACINE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-FICHES = (os.environ.get("MNEMOPTRA_FICHES")
-          or os.path.join(RACINE, "memoire-vivante"))
+PRIVE = fil.RACINE  # ~/.local/share/mnemoptra (ou MNEMOPTRA_DONNEES)
 
 
 def _dossier(environ, defaut):
     return os.environ.get(environ) or os.path.join(RACINE, defaut)
 
 
-def _compter(dossier, motif=None):
+FICHES = _dossier("MNEMOPTRA_FICHES", "memoire-vivante")
+RESUMES = _dossier("MNEMOPTRA_CONVERSATIONS", "memoire-conversations")
+
+# Tout ce qui garde une trace de ce qu'on s'est dit. La liste suit celle de la
+# sauvegarde (sauvegarder.DOSSIERS) : ce qui se sauvegarde est ce qui s'efface,
+# sinon le « tout effacer » laisserait des souvenirs derrière lui.
+DOSSIERS_MEMOIRE = ("memoire", "memoire-etendue", "memoire-episodique",
+                    "memoire-notation", "memoire-historique")
+
+
+def _dossier_memoire(nom):
+    if nom == "memoire-vivante":
+        return FICHES
+    if nom == "memoire-conversations":
+        return RESUMES
+    return os.path.join(RACINE, nom)
+
+
+def _compter(dossier, motifs=None):
+    """Combien de fichiers restent ; -1 si le dossier est illisible."""
     try:
         noms = os.listdir(dossier)
     except OSError:
         return 0
-    if motif is None:
-        return len([n for n in noms if os.path.isfile(os.path.join(dossier, n))])
-    return len([n for n in noms if n.endswith(motif)])
+    fichiers = [n for n in noms if os.path.isfile(os.path.join(dossier, n))]
+    if motifs is None:
+        return len(fichiers)
+    return len([n for n in fichiers if n.endswith(motifs)])
+
+
+def _essuyer(dossier, motifs=None):
+    """Efface les fichiers d'un dossier. Rend (partis, echecs, restes)."""
+    partis = echecs = 0
+    try:
+        noms = os.listdir(dossier)
+    except OSError:
+        return 0, 0, 0
+    for nom in noms:
+        if motifs is not None and not nom.endswith(motifs):
+            continue
+        chemin = os.path.join(dossier, nom)
+        if not os.path.isfile(chemin):
+            continue
+        try:
+            os.unlink(chemin)
+            partis += 1
+        except OSError:
+            echecs += 1
+    return partis, echecs, _compter(dossier, motifs)
 
 
 def conversations():
     """Efface le fil courant, ses archives et les résumés de conversations."""
-    avant = _compter(fil.DOSSIER)
     with fil.VERROU:
-        try:
-            for nom in os.listdir(fil.DOSSIER):
-                chemin = os.path.join(fil.DOSSIER, nom)
-                if os.path.isfile(chemin):
-                    try:
-                        os.unlink(chemin)
-                    except OSError:
-                        pass
-        except OSError:
-            pass
-    resumes = _dossier("MNEMOPTRA_CONVERSATIONS", "memoire-conversations")
-    essuyes = 0
-    try:
-        for nom in os.listdir(resumes):
-            if nom.endswith(".md"):
-                try:
-                    os.unlink(os.path.join(resumes, nom))
-                    essuyes += 1
-                except OSError:
-                    pass
-    except OSError:
-        pass
-    return {"conversations_effacees": avant, "resumes_effaces": essuyes,
-            "restant": _compter(fil.DOSSIER)}
+        fil_partis, fil_echecs, fil_restes = _essuyer(fil.DOSSIER)
+    res_partis, res_echecs, res_restes = _essuyer(RESUMES, (".md",))
+    return {"conversations_effacees": fil_partis,
+            "resumes_effaces": res_partis,
+            "echecs": fil_echecs + res_echecs,
+            "restant_conversations": fil_restes,
+            "restant_resumes": res_restes}
 
 
 def faits_():
@@ -69,41 +90,39 @@ def faits_():
     with faits.VERROU:
         avant = len(faits.lire())
         faits.vider()
-    return {"faits_effaces": avant, "restant": len(faits.lire())}
+    restant = len(faits.lire())
+    return {"faits_effaces": avant - restant, "restant_faits": restant}
 
 
 def tout():
-    """Remet la mémoire à zéro : conversations, faits, fiches, journal."""
+    """Remet la mémoire à zéro : conversations, faits, fiches, souvenirs.
+
+    Les clés d'API vivent dans ~/.config/mnemoptra : ce module ne les connaît
+    pas, et ne doit pas les connaître. Ce qui est effacé ici, ce sont les mots.
+    """
     bilan = conversations()
     bilan.update(faits_())
-    racine = RACINE
-    for dossier, motifs in ((_dossier("MNEMOPTRA_CONVERSATIONS", "memoire-conversations"), (".md",)),
-                            (FICHES, (".md",)),
-                            (os.path.join(racine, "memoire-notation"), (".json", ".md"))):
+    echecs = bilan.get("echecs", 0)
+    for nom in DOSSIERS_MEMOIRE + ("memoire-vivante",):
+        partis, rates, _restes = _essuyer(_dossier_memoire(nom))
+        bilan["effaces_" + nom] = partis
+        echecs += rates
+    for fichier in ("journal-souvenirs.jsonl",):
+        chemin = os.path.join(PRIVE, fichier)
         try:
-            for nom in os.listdir(dossier):
-                if nom.endswith(motifs):
-                    try:
-                        os.unlink(os.path.join(dossier, nom))
-                    except OSError:
-                        pass
+            os.unlink(chemin)
+            bilan["effaces_" + fichier] = 1
+        except FileNotFoundError:
+            bilan["effaces_" + fichier] = 0
         except OSError:
-            pass
-    journal = os.path.join(fil.RACINE, "journal-souvenirs.jsonl")
-    try:
-        os.unlink(journal)
-    except OSError:
-        pass
+            echecs += 1
+    bilan["echecs"] = echecs
     bilan["restant_conversations"] = _compter(fil.DOSSIER)
     bilan["restant_faits"] = len(faits.lire())
+    bilan["ok"] = echecs == 0 and bilan["restant_conversations"] == 0 \
+        and bilan["restant_faits"] == 0
     return bilan
 
-
-def etat():
-    return {"conversations": _compter(fil.DOSSIER),
-            "resumes": _compter(_dossier("MNEMOPTRA_CONVERSATIONS", "memoire-conversations"), ".md"),
-            "faits": len(faits.lire()),
-            "traces": lister()}
 
 def _dossiers(avec_fiches=False):
     """Les endroits où vivent nos traces, et ce qu'on peut y effacer.
@@ -113,8 +132,7 @@ def _dossiers(avec_fiches=False):
     liste ne rendrait pas service (consignes.md porte des règles, pas des
     propos).
     """
-    dossier = (_dossier("MNEMOPTRA_CONVERSATIONS", "memoire-conversations"), "résumé")
-    traces = ((fil.DOSSIER, "conversation"), dossier)
+    traces = ((fil.DOSSIER, "conversation"), (RESUMES, "résumé"))
     if avec_fiches:
         traces = traces + ((FICHES, "fiche"),)
     return traces
@@ -133,7 +151,6 @@ def lister():
             chemin = os.path.join(dossier, nom)
             if not os.path.isfile(chemin):
                 continue
-
             if nom == "fil.jsonl":
                 sousgenre = "conversation en cours"
             elif nom.startswith("archive-"):
@@ -149,7 +166,8 @@ def lister():
                     tours = -1
             try:
                 octets = os.path.getsize(chemin)
-                quand = datetime.fromtimestamp(os.path.getmtime(chemin)).strftime("%d/%m/%Y %H:%M")
+                quand = datetime.fromtimestamp(
+                    os.path.getmtime(chemin)).strftime("%d/%m/%Y %H:%M")
             except OSError:
                 octets, quand = 0, ""
             traces.append({"nom": nom, "genre": sousgenre, "tours": tours,
@@ -179,11 +197,18 @@ def supprimer_fichier(nom):
                 try:
                     open(chemin, "w", encoding="utf-8").close()
                 except OSError as erreur:
-                    raise ValueError("fichier illisible : " + erreur.strerror)
+                    raise ValueError("fichier illisible : " + (erreur.strerror or "?"))
                 return {"efface": nom, "restant": _compter(fil.DOSSIER)}
             try:
                 os.unlink(chemin)
             except OSError as erreur:
-                raise ValueError("fichier illisible : " + erreur.strerror)
+                raise ValueError("fichier illisible : " + (erreur.strerror or "?"))
         return {"efface": nom, "restant": _compter(fil.DOSSIER)}
     raise ValueError("fichier inconnu")
+
+
+def etat():
+    return {"conversations": _compter(fil.DOSSIER),
+            "resumes": _compter(RESUMES, (".md",)),
+            "faits": len(faits.lire()),
+            "traces": lister()}

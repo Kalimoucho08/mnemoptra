@@ -1863,9 +1863,16 @@ def test_serveur():
                  all('id="frag-%s"' % cle in page_miroir for cle in CLES_ORBES[2:]))
         # Chaque shader doit lire le niveau du micro, sinon il ne réagit pas à
         # la voix — c'était le défaut reproché aux matières en 2D.
+        # Compter « u_level » sans retirer la déclaration passerait au vert sur
+        # un uniforme mort (revue du 02/12/2026).
         verifier("chaque shader d'orbe lit le niveau du micro",
                  all(page_miroir.split('id="frag-%s"' % cle)[1].split("</script>")[0]
-                     .count("u_level") >= 1 for cle in CLES_ORBES[2:]))
+                     .replace("uniform float u_level;", "").count("u_level") >= 1
+                     for cle in CLES_ORBES[2:]))
+        verifier("chaque shader d'orbe suit aussi l'énergie de l'état",
+                 all(page_miroir.split('id="frag-%s"' % cle)[1].split("</script>")[0]
+                     .replace("uniform float u_energy;", "").count("u_energy") >= 1
+                     for cle in CLES_ORBES[2:]))
         verifier("le dessin 2D des matières n'est plus servi",
                  'src="/static/orbes-matiere.js"' not in page_miroir
                  and not os.path.exists(os.path.join(
@@ -1927,6 +1934,21 @@ def test_serveur():
                      and essai_bilan.get("restant_faits") == 0
                      and not os.listdir(dossier_bac),
                      "bilan : %s" % (essai_bilan or essai.stderr[-200:]))
+        # Un fait s'efface par son numéro ET son texte ; sans texte, on
+        # effacerait une ligne au seul numéro, qui glisse (revue du 02/12/2026).
+        for corps, pourquoi in (({"numero": 0}, "sans son texte"),
+                                ({"numero": -1, "texte": "un fait"}, "avec un numéro faux"),
+                                ({"numero": "x", "texte": "un fait"}, "avec un numéro illisible")):
+            requete = urllib.request.Request(
+                base + "/api/faits/supprimer",
+                data=json.dumps(corps).encode("utf-8"),
+                headers={"Content-Type": "application/json"}, method="POST")
+            try:
+                urllib.request.urlopen(requete, timeout=5)
+                refus = False
+            except urllib.error.HTTPError as erreur:
+                refus = erreur.code == 400
+            verifier("supprimer un fait refuse une demande %s" % pourquoi, refus)
         module_effacement = open(os.path.join(
             os.path.dirname(os.path.abspath(__file__)), "effacement.py"), encoding="utf-8").read()
         verifier("les clés d'API ne sont jamais effacées",
