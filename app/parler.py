@@ -49,7 +49,12 @@ class Parler:
 
     def _demarrer(self):
         if not WORKER.is_file() or not PYTHON.is_file():
-            raise RuntimeError("l'atelier de voix local est absent")
+            # Même règle que la dictée : la personne lit une phrase simple, le
+            # journal dit quoi régler.
+            sys.stderr.write("[voix] atelier absent : MNEMOPTRA_PYTHON_VOIX ne désigne "
+                             "aucun fichier.\n")
+            raise RuntimeError("La voix n'est pas encore installée : je peux écrire "
+                               "à la place, si tu veux.")
         self._proc = subprocess.Popen(
             [str(PYTHON), str(WORKER)],
             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,

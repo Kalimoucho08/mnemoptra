@@ -61,10 +61,12 @@ class Dictee:
 
     def _demarrer(self):
         if not str(WORKER) or not WORKER.is_file() or not PYTHON.is_file():
-            raise RuntimeError(
-                "la dictée n'est pas installée : son transcripteur local est absent. "
-                "Régler MNEMOPTRA_WHISPER_WORKER et MNEMOPTRA_PYTHON_DICTEE, ou laisser la "
-                "dictée de côté — le reste fonctionne sans elle.")
+            # Le message s'adresse à la personne devant l'écran, pas à qui installe :
+            # les noms de variables restent dans le journal, pour le diagnostic.
+            sys.stderr.write("[dictee] transcripteur absent : MNEMOPTRA_WHISPER_WORKER "
+                             "et MNEMOPTRA_PYTHON_DICTEE ne désignent aucun fichier.\n")
+            raise RuntimeError("La dictée n'est pas encore installée : je peux écrire "
+                               "à la place, si tu veux.")
         self._proc = subprocess.Popen(
             [str(PYTHON), str(WORKER), "--model", MODELE, "--device", "cuda",
              "--compute-type", TYPE_CALCUL],
