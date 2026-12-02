@@ -12,7 +12,10 @@ import tempfile
 import time
 
 REPO = "kyutai/tts-1.6b-en_fr"
-VOIX_DEFAUT = "unmute-prod-website/fabieng-enhanced-v2.wav"
+# La voix par défaut est féminine : Mnemoptra n'est pas Miroir, et deux applications
+# qui parlent avec la même voix se confondent (demandé le 02/12/2026). Celle-ci vient
+# de cml-tts/fr, un corpus français : 10177, médium, 201 Hz mesurés.
+VOIX_DEFAUT = os.environ.get("MNEMOPTRA_VOIX", "cml-tts/fr/10177_10625_000134-0003_enhanced.wav")
 VITESSE = float(os.environ.get("MNEMOPTRA_VITESSE_VOIX", "1.08"))
 
 

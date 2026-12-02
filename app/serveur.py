@@ -23,6 +23,7 @@ RACINE_APP = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, RACINE_APP)
 
 import archive
+import cles
 import contradictions
 import detresse
 import dictee
@@ -625,6 +626,9 @@ class Mnemoptra(BaseHTTPRequestHandler):
                 return self._statique("/admin.html")
             if chemin == "/api/prompt":
                 return self._prompt()
+            if chemin == "/api/cles":
+                # Ce que la page peut savoir : présente ou absente. Jamais la valeur.
+                return self._json(200, cles.etat())
             if chemin == "/api/faits":
                 return self._json(200, {"faits": faits.lire()})
             if chemin == "/api/a-verifier":
@@ -833,6 +837,10 @@ class Mnemoptra(BaseHTTPRequestHandler):
             return self._memoire_ecrire()
         if urlparse(self.path).path == "/api/prompt/ecrire":
             return self._prompt_ecrire()
+        if urlparse(self.path).path == "/api/cles":
+            return self._cles_ecrire()
+        if urlparse(self.path).path == "/api/cles/effacer":
+            return self._cles_effacer()
         if urlparse(self.path).path == "/api/prompt/defaut":
             return self._prompt_defaut()
         if urlparse(self.path).path == "/api/faits/annuler":
@@ -1139,6 +1147,30 @@ class Mnemoptra(BaseHTTPRequestHandler):
                                 "source": prompt.source(),
                                 "longueur": len(en_vigueur),
                                 "reperes": prompt.reperes(en_vigueur)})
+
+    def _cles_ecrire(self):
+        """Pose ou remplace une clé. Le journal note le nom, jamais la valeur."""
+        demande = self._corps_json()
+        if demande is None:
+            return
+        try:
+            etat = cles.ecrire(demande.get("nom"), demande.get("valeur"))
+        except ValueError as erreur:
+            return self._json(400, {"erreur": str(erreur)})
+        sys.stderr.write("CLE posee : %s\n" % (demande.get("nom") or "?"))
+        return self._json(200, dict(etat, ok=True))
+
+    def _cles_effacer(self):
+        """Retire une clé. Le modèle qui s'en servait le dira au prochain essai."""
+        demande = self._corps_json()
+        if demande is None:
+            return
+        try:
+            etat = cles.effacer(demande.get("nom"))
+        except ValueError as erreur:
+            return self._json(400, {"erreur": str(erreur)})
+        sys.stderr.write("CLE retiree : %s\n" % (demande.get("nom") or "?"))
+        return self._json(200, dict(etat, ok=True))
 
     def _prompt_defaut(self):
         """Revenir au prompt d'origine : on efface la copie, le socle du code reprend."""
