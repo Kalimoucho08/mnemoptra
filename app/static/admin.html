@@ -109,6 +109,7 @@
     <p class="aide">Le miroir barre et garde l’histoire. Ici, on <b>supprime</b> : c’est
       un outil d’essai, ce qui s’est dit doit pouvoir disparaître sans laisser de trace.</p>
     <p class="etat" id="effacer-etat">…</p>
+    <div id="effacer-traces"></div>
     <div class="gestes">
       <button class="petit" type="button" id="effacer-conversations">Effacer les conversations</button>
       <button class="petit" type="button" id="effacer-faits">Effacer les faits</button>
@@ -304,10 +305,54 @@
     var zone = $("effacer-etat");
     if (zone) { zone.textContent = texte; }
   }
+  function dessinerTraces(traces) {
+    var zone = $("effacer-traces");
+    if (!zone) { return; }
+    zone.innerHTML = "";
+    (traces || []).forEach(function (trace) {
+      var ligne = document.createElement("div");
+      ligne.className = "etat";
+      ligne.style.display = "flex";
+      ligne.style.gap = "10px";
+      ligne.style.alignItems = "baseline";
+      var quoi = document.createElement("span");
+      quoi.textContent = trace.genre + " · " + trace.quand +
+        (trace.tours ? " · " + trace.tours + " tour(s)" : "");
+      var nom = document.createElement("code");
+      nom.textContent = trace.nom;
+      var bouton = document.createElement("button");
+      bouton.className = "petit";
+      bouton.type = "button";
+      bouton.textContent = "supprimer";
+      bouton.addEventListener("click", function () {
+        if (!confirm("Supprimer " + trace.nom + " ? On ne pourra pas le relire.")) { return; }
+        fetch("/api/effacer/fichier", { method: "POST", headers: { "Content-Type": "application/json" },
+                                        body: JSON.stringify({ nom: trace.nom }) })
+          .then(function (r) { return r.json(); })
+          .then(function (d) {
+            if (d.erreur) { direEffacer(d.erreur); return; }
+            direEffacer("effacé : " + d.efface);
+            chargerEffacer();
+          })
+          .catch(function () { direEffacer("le serveur ne répond pas"); });
+      });
+      ligne.appendChild(quoi);
+      ligne.appendChild(nom);
+      ligne.appendChild(bouton);
+      zone.appendChild(ligne);
+    });
+    if (!(traces || []).length) {
+      var vide = document.createElement("p");
+      vide.className = "aide";
+      vide.textContent = "Rien à effacer : la mémoire est vide.";
+      zone.appendChild(vide);
+    }
+  }
   function chargerEffacer() {
     fetch("/api/effacer").then(function (r) { return r.json(); }).then(function (d) {
       direEffacer(d.conversations + " fichier(s) de conversation, " + d.resumes +
-                  " résumé(s), " + d.faits + " fait(s).");
+                  " résumé(s), " + d.faits + " fait(s). Les clés d'API ne sont jamais touchées.");
+      dessinerTraces(d.traces);
     }).catch(function () { direEffacer("le serveur ne répond pas"); });
   }
   function effacer(quoi, question) {

@@ -872,6 +872,8 @@ class Mnemoptra(BaseHTTPRequestHandler):
             return self._notation_ecrire()
         if urlparse(self.path).path == "/api/effacer":
             return self._effacer()
+        if urlparse(self.path).path == "/api/effacer/fichier":
+            return self._effacer_fichier()
         if urlparse(self.path).path == "/api/voix":
             return self._voix_choisir()
         if urlparse(self.path).path == "/api/parler":
@@ -1328,6 +1330,22 @@ class Mnemoptra(BaseHTTPRequestHandler):
         if quoi == "tout":
             return self._json(200, effacement.tout())
         return self._json(400, {"erreur": "quoi effacer ?"})
+
+    def _effacer_fichier(self):
+        """Efface une seule trace (une conversation close, un résumé)."""
+        longueur = int(self.headers.get("Content-Length") or 0)
+        if longueur <= 0 or longueur > 4096:
+            return self._json(413, {"erreur": "demande trop longue"})
+        try:
+            demande = json.loads(self.rfile.read(longueur).decode("utf-8"))
+        except (ValueError, UnicodeDecodeError):
+            return self._json(400, {"erreur": "demande illisible"})
+        try:
+            bilan = effacement.supprimer_fichier(demande.get("nom"))
+        except ValueError as erreur:
+            return self._json(400, {"erreur": str(erreur)})
+        bilan.update(effacement.etat())
+        return self._json(200, bilan)
 
     def _voix_choisir(self):
         """Pose la voix choisie : elle prend effet au prochain mot dit."""

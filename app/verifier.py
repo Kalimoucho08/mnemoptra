@@ -1871,6 +1871,67 @@ def test_serveur():
                  and not os.path.exists(os.path.join(
                      os.path.dirname(os.path.abspath(__file__)), "static",
                      "orbes-matiere.js")))
+        # Effacer pour de vrai (02/12/2026) : l'administration liste ce qui
+        # reste, et supprime une trace à la fois. Les refus comptent autant que
+        # les succès : une route d'effacement qui accepte un chemin fabriqué
+        # effacerait hors de la mémoire.
+        with urllib.request.urlopen(base + "/api/effacer", timeout=5) as reponse:
+            effacer_etat = json.loads(reponse.read().decode("utf-8"))
+        verifier("l'administration liste ce qu'il y a à effacer",
+                 isinstance(effacer_etat.get("traces"), list)
+                 and "faits" in effacer_etat and "conversations" in effacer_etat)
+        for mauvais, pourquoi in ((("../../etc/passwd"), "un chemin qui sort de la mémoire"),
+                                  (("faits.md"), "les faits, qui ont leur page"),
+                                  (("inexistant.jsonl"), "un fichier qui n'existe pas")):
+            requete = urllib.request.Request(
+                base + "/api/effacer/fichier",
+                data=json.dumps({"nom": mauvais}).encode("utf-8"),
+                headers={"Content-Type": "application/json"}, method="POST")
+            try:
+                urllib.request.urlopen(requete, timeout=5)
+                refus = False
+            except urllib.error.HTTPError as erreur:
+                refus = erreur.code == 400
+            verifier("effacer refuse %s" % pourquoi, refus)
+        # On n'appelle jamais « tout effacer » sur la vraie mémoire : le
+        # contrôle le fait dans un bac à sable, avec ses propres dossiers.
+        with tempfile.TemporaryDirectory() as bac:
+            donnees = os.path.join(bac, "donnees")
+            os.makedirs(os.path.join(donnees, "conversations"))
+            with open(os.path.join(donnees, "conversations", "fil.jsonl"), "w",
+                      encoding="utf-8") as flux:
+                flux.write('{"role":"user","texte":"essai"}\n')
+            # Ne pas nommer cette variable « fiches » : le même contrôle s'en
+            # sert plus bas pour les fiches de mémoire lues par le serveur.
+            dossier_bac = os.path.join(bac, "fiches")
+            os.makedirs(dossier_bac)
+            with open(os.path.join(dossier_bac, "une-fiche.md"), "w", encoding="utf-8") as flux:
+                flux.write("---\ntype: note\n---\n")
+            faits_bac = os.path.join(bac, "faits.md")
+            with open(faits_bac, "w", encoding="utf-8") as flux:
+                flux.write("# Ce qu'il a noté de lui-même\n\n- **02/12/2026** · un fait d'essai\n")
+            environnement = dict(os.environ,
+                                 MNEMOPTRA_DONNEES=donnees,
+                                 MNEMOPTRA_FAITS=faits_bac,
+                                 MNEMOPTRA_CONVERSATIONS=dossier_bac,
+                                 MNEMOPTRA_FICHES=dossier_bac)
+            essai = subprocess.run(
+                [sys.executable, "-c",
+                 "import sys, json; sys.path.insert(0, %r); import effacement; "
+                 "print(json.dumps(effacement.tout()))"
+                 % os.path.dirname(os.path.abspath(__file__))],
+                env=environnement, capture_output=True, text=True, timeout=120)
+            essai_bilan = json.loads(essai.stdout.strip().splitlines()[-1]) if essai.stdout.strip() else {}
+            verifier("tout effacer vide conversations, résumés, fiches et faits",
+                     essai_bilan.get("restant_conversations") == 0
+                     and essai_bilan.get("restant_faits") == 0
+                     and not os.listdir(dossier_bac),
+                     "bilan : %s" % (essai_bilan or essai.stderr[-200:]))
+        module_effacement = open(os.path.join(
+            os.path.dirname(os.path.abspath(__file__)), "effacement.py"), encoding="utf-8").read()
+        verifier("les clés d'API ne sont jamais effacées",
+                 "cles.json" not in module_effacement
+                 and "cles" not in module_effacement.replace("clés", ""))
         # La voix se choisit dans le miroir le temps de l'essai ; sa place
         # définitive est dans l'administration.
         with urllib.request.urlopen(base + "/api/voix", timeout=5) as reponse:
