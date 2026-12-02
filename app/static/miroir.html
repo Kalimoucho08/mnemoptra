@@ -5,7 +5,6 @@
 <style>
   html,body{margin:0;height:100%;background:#080a0e;overflow:hidden;font-family:Georgia,serif}
   #c{display:block;width:100vw;height:100vh}
-  #c2{display:none;position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none}
   #voix{position:fixed;right:16px;top:50%;transform:translateY(-50%);display:flex;
         flex-direction:column;gap:6px;align-items:flex-end;z-index:6}
   #voix .titre{font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:#6f6a63}
@@ -68,7 +67,6 @@
   #orbes button.on{opacity:1;border-color:rgba(255,255,255,.35);color:#fff}
 </style></head><body>
 <canvas id="c"></canvas>
-<canvas id="c2"></canvas>
 <div id="etat">en veille</div>
 <div id="textes">
   <div id="reponse"></div>
@@ -246,7 +244,393 @@ void main(){
 }
 </script>
 
-<script src="/static/orbes-matiere.js"></script>
+<script id="frag-noyau" type="x-shader/x-fragment">#version 300 es
+precision highp float;
+out vec4 fragColor;
+uniform vec2  u_res;
+uniform float u_time;
+uniform float u_level;
+uniform float u_energy;
+uniform vec3  u_colA;
+uniform vec3  u_colB;
+
+float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float noise(vec2 p){
+  vec2 i = floor(p), f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x),
+             mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
+}
+float fbm(vec2 p){
+  float s = 0.0, a = 0.5;
+  for (int i = 0; i < 5; i++) { s += a * noise(p); p = p * 2.03 + 11.7; a *= 0.5; }
+  return s;
+}
+
+// Un noyau liquide : la goutte respire avec la voix, et son coeur bat dedans
+// sans jamais devenir un disque blanc.
+void main(){
+  vec2 uv = (gl_FragCoord.xy - 0.5 * u_res) / min(u_res.x, u_res.y) * 2.0;
+  float r = length(uv);
+  float t = u_time;
+  float lvl = clamp(u_level, 0.0, 1.0);
+  float R = 0.60 + 0.13 * lvl + 0.03 * sin(t * 1.4);
+  float n = fbm(uv * 2.3 + vec2(0.0, t * 0.22)) - 0.5;
+  float m = fbm(uv * 4.1 - vec2(t * 0.18, 0.0)) - 0.5;
+  float bord = R + n * 0.13 + m * 0.05;
+  float d = r - bord;
+  float a = 1.0 - smoothstep(-0.015, 0.025, d);
+  vec3 c = vec3(0.020, 0.030, 0.048);
+  float prof = clamp(-d * 3.5, 0.0, 1.0);
+  c += u_colA * 0.42 * prof * prof;
+  // Le coeur : chaud, mais borne, et sa taille suit la voix.
+  float ch = 0.16 + 0.20 * lvl + 0.03 * sin(t * 2.1);
+  float coeur = exp(-pow(r / ch, 2.0) * 2.2);
+  coeur = min(coeur, 1.0);
+  vec3 chaud = mix(u_colB, vec3(1.0), 0.20);
+  c += chaud * coeur * (0.55 + 0.95 * lvl);
+  // La lumiere qui traverse la goutte, du cote oppose.
+  float traversee = exp(-abs(d - 0.09) * 11.0)
+                  * smoothstep(-0.5, 0.5, -uv.y * 0.7 - uv.x * 0.4);
+  c += u_colA * traversee * 0.50 * (0.6 + lvl);
+  vec2 rf = uv - vec2(-0.26, 0.30);
+  c += vec3(1.0) * exp(-dot(rf, rf) * 40.0) * 0.75;
+  // Caustique au sol, sous la goutte.
+  float sol = exp(-pow((r - bord * 1.5) / 0.15, 2.0)) * smoothstep(0.05, 0.6, uv.y);
+  c += u_colA * sol * 0.18 * (0.5 + lvl);
+  c += mix(u_colA, vec3(1.0), 0.45) * exp(-abs(d) * 22.0) * (0.55 + 0.9 * lvl);
+  a = max(a, exp(-abs(d) * 18.0) * 0.8);
+  c += (hash(gl_FragCoord.xy + t) - 0.5) * 0.012;
+  fragColor = vec4(c * a, a);
+}
+</script>
+
+<script id="frag-nuee" type="x-shader/x-fragment">#version 300 es
+precision highp float;
+out vec4 fragColor;
+uniform vec2  u_res;
+uniform float u_time;
+uniform float u_level;
+uniform float u_energy;
+uniform vec3  u_colA;
+uniform vec3  u_colB;
+
+float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float noise(vec2 p){
+  vec2 i = floor(p), f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x),
+             mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
+}
+float fbm(vec2 p){
+  float s = 0.0, a = 0.5;
+  for (int i = 0; i < 5; i++) { s += a * noise(p); p = p * 2.03 + 11.7; a *= 0.5; }
+  return s;
+}
+
+// La nuee : un nuage qui tourne sur lui-meme, avec des meches qui
+// s'allument quand la voix monte.
+void main(){
+  vec2 uv = (gl_FragCoord.xy - 0.5 * u_res) / min(u_res.x, u_res.y) * 2.0;
+  float r = length(uv);
+  float t = u_time * 0.18;
+  float lvl = clamp(u_level, 0.0, 1.0);
+  float R = 0.94 - 0.10 * lvl;
+  vec2 p = uv * 1.5;
+  vec2 w = vec2(fbm(p + vec2(0.0, t)), fbm(p + vec2(5.2, 1.3) + t));
+  float densite = fbm(p + w * 1.6 + vec2(t * 0.6, -t * 0.4));
+  float nuage = smoothstep(0.32, 0.76, densite);
+  float disque = 1.0 - smoothstep(R * 0.45, R, r);
+  float filament = pow(max(0.0, densite - 0.44) * 2.2, 3.0);
+  vec3 c = mix(u_colA * 0.85, u_colB, nuage) * (0.45 + 1.9 * lvl);
+  c += mix(vec3(1.0), u_colB, 0.5) * filament * (0.45 + 1.5 * lvl);
+  c *= 0.30 + 0.95 * nuage;
+  float a = (nuage * 0.70 + filament * 0.85) * disque * (0.30 + 0.65 * lvl);
+  float coeur = exp(-r * r * 5.5);
+  c += mix(u_colB, vec3(1.0), 0.6) * coeur * (0.20 + 1.0 * lvl);
+  a += coeur * (0.12 + 0.35 * lvl);
+  float s = hash(floor(uv * 150.0) + floor(u_time * 3.0));
+  c += vec3(step(0.9975, s)) * disque * 0.9 * (0.3 + lvl);
+  a = clamp(a, 0.0, 1.0);
+  c += (hash(gl_FragCoord.xy + t) - 0.5) * 0.010;
+  fragColor = vec4(c * a, a);
+}
+</script>
+
+<script id="frag-double" type="x-shader/x-fragment">#version 300 es
+precision highp float;
+out vec4 fragColor;
+uniform vec2  u_res;
+uniform float u_time;
+uniform float u_level;
+uniform float u_energy;
+uniform vec3  u_colA;
+uniform vec3  u_colB;
+
+float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float noise(vec2 p){
+  vec2 i = floor(p), f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x),
+             mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
+}
+float fbm(vec2 p){
+  float s = 0.0, a = 0.5;
+  for (int i = 0; i < 5; i++) { s += a * noise(p); p = p * 2.03 + 11.7; a *= 0.5; }
+  return s;
+}
+
+// Le double : deux soleils qui tournent l'un autour de l'autre ; leur lueur
+// se touche et le pont s'allume quand la voix monte.
+void main(){
+  vec2 uv = (gl_FragCoord.xy - 0.5 * u_res) / min(u_res.x, u_res.y) * 2.0;
+  float t = u_time;
+  float lvl = clamp(u_level, 0.0, 1.0);
+  float orbite = 0.34 - 0.06 * lvl;
+  vec2 a = vec2(cos(t * 0.55), sin(t * 0.55)) * orbite;
+  vec2 b = vec2(cos(t * 0.55 + 2.5), sin(t * 0.55 + 2.5)) * (orbite * 0.88);
+  float R = 0.21 + 0.03 * lvl;
+  float da = length(uv - a) / R;
+  float db = length(uv - b) / R;
+  // Corps lumineux : un disque net, une couronne, puis une lueur qui s'eteint.
+  float corps = pow(max(0.0, 1.0 - da * da), 3.0) + pow(max(0.0, 1.0 - db * db), 3.0);
+  float couronne = exp(-abs(da - 1.0) * 6.0) + exp(-abs(db - 1.0) * 6.0);
+  float halo = exp(-max(0.0, da - 1.0) * 2.4) + exp(-max(0.0, db - 1.0) * 2.4);
+  vec3 c = u_colA * 0.22 * halo * (0.5 + 1.2 * lvl);
+  c += mix(u_colA, vec3(1.0), 0.55) * pow(max(0.0, 1.0 - da * da), 3.0) * (0.55 + 1.5 * lvl);
+  c += mix(u_colB, vec3(1.0), 0.35) * pow(max(0.0, 1.0 - db * db), 3.0) * (0.55 + 1.5 * lvl);
+  c += mix(u_colB, vec3(1.0), 0.30) * couronne * (0.18 + 0.55 * lvl);
+  vec2 ab = b - a;
+  float h = clamp(dot(uv - a, ab) / max(dot(ab, ab), 0.0001), 0.0, 1.0);
+  float dist = length(uv - (a + ab * h));
+  float pont = exp(-dist * dist * 240.0) * (1.0 - abs(h - 0.5) * 1.2);
+  c += mix(u_colB, vec3(1.0), 0.5) * pont * (0.30 + 2.4 * lvl);
+  float alpha = clamp((corps + couronne * 0.5 + halo * 0.20) * 0.9 + pont, 0.0, 1.0);
+  c += (hash(gl_FragCoord.xy + t) - 0.5) * 0.012;
+  fragColor = vec4(c * alpha, alpha);
+}
+</script>
+
+<script id="frag-bulle" type="x-shader/x-fragment">#version 300 es
+precision highp float;
+out vec4 fragColor;
+uniform vec2  u_res;
+uniform float u_time;
+uniform float u_level;
+uniform float u_energy;
+uniform vec3  u_colA;
+uniform vec3  u_colB;
+
+float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float noise(vec2 p){
+  vec2 i = floor(p), f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x),
+             mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
+}
+float fbm(vec2 p){
+  float s = 0.0, a = 0.5;
+  for (int i = 0; i < 5; i++) { s += a * noise(p); p = p * 2.03 + 11.7; a *= 0.5; }
+  return s;
+}
+
+// La bulle : une coque de verre presque invisible, irisee, deux reflets, et
+// un bord net — le souffle fait glisser les couleurs du film.
+void main(){
+  vec2 uv = (gl_FragCoord.xy - 0.5 * u_res) / min(u_res.x, u_res.y) * 2.0;
+  float r = length(uv);
+  float t = u_time;
+  float lvl = clamp(u_level, 0.0, 1.0);
+  float R = 0.74 + 0.04 * lvl + 0.010 * sin(t * 0.9);
+  float d = r - R;
+  float dedans = 1.0 - smoothstep(R * 0.55, R * 1.02, r);
+  float coque = exp(-abs(d) * 4.5);
+  float lisiere = exp(-abs(d) * 30.0);
+  float angle = clamp(1.0 - abs(d) / max(R, 0.001), 0.0, 1.0);
+  float phase = angle * 4.2 + fbm(uv * 2.2 + vec2(t * 0.10, 0.0)) * 2.6
+              - t * 0.40 + lvl * 2.0;
+  vec3 teinte = 0.5 + 0.5 * cos(phase + vec3(0.0, 2.1, 4.2));
+  teinte = mix(teinte, vec3(0.88, 0.94, 1.0), 0.45);
+  vec3 c = teinte * coque * 0.45 * (0.55 + 0.65 * lvl);
+  c += vec3(0.85, 0.92, 1.0) * lisiere * (0.45 + 0.55 * lvl) * 0.85;
+  // Le corps de verre : il reflechit la piece, et le film irise y flotte.
+  vec3 ciel = mix(vec3(0.045, 0.060, 0.090), vec3(0.125, 0.160, 0.220),
+                  smoothstep(-0.85, 0.90, uv.y));
+  c += ciel * dedans * 0.85;
+  float remous = fbm(uv * 1.9 + vec2(t * 0.08, 0.0));
+  c += mix(u_colA, teinte, 0.6) * smoothstep(0.42, 0.86, remous) * dedans
+     * 0.30 * (0.45 + 0.75 * lvl);
+  vec2 r1 = uv - vec2(-0.30, 0.34);
+  c += vec3(1.0) * exp(-dot(r1, r1) * 30.0) * (0.30 + 0.30 * lvl);
+  vec2 r2 = uv - vec2(0.33, -0.31);
+  c += vec3(0.88, 0.96, 1.0) * exp(-dot(r2, r2) * 90.0) * 0.26;
+  float a = clamp(dedans * 0.55 + coque * 0.40 + lisiere * 0.65, 0.0, 1.0);
+  c += (hash(gl_FragCoord.xy + t) - 0.5) * 0.010;
+  fragColor = vec4(c * a, a);
+}
+</script>
+<script id="frag-perle" type="x-shader/x-fragment">#version 300 es
+precision highp float;
+out vec4 fragColor;
+uniform vec2  u_res;
+uniform float u_time;
+uniform float u_level;
+uniform float u_energy;
+uniform vec3  u_colA;
+uniform vec3  u_colB;
+
+float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float noise(vec2 p){
+  vec2 i = floor(p), f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x),
+             mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
+}
+float fbm(vec2 p){
+  float s = 0.0, a = 0.5;
+  for (int i = 0; i < 5; i++) { s += a * noise(p); p = p * 2.03 + 11.7; a *= 0.5; }
+  return s;
+}
+
+// La perle : des plaques de nacre qui se deplacentes, un anneau irise, et un
+// reflet dur ; la voix fait jouer les plaques.
+void main(){
+  vec2 uv = (gl_FragCoord.xy - 0.5 * u_res) / min(u_res.x, u_res.y) * 2.0;
+  float r = length(uv);
+  float t = u_time;
+  float lvl = clamp(u_level, 0.0, 1.0);
+  float R = 0.66 + 0.03 * lvl;
+  float d = r - R;
+  float a = 1.0 - smoothstep(-0.010, 0.010, d);
+  vec3 c = vec3(0.040, 0.046, 0.058);
+  float lobes = 0.0;
+  for (int i = 0; i < 4; i++) {
+    float fi = float(i);
+    float ang = fi * 1.6 + t * (0.18 + 0.22 * lvl);
+    vec2 p = vec2(cos(ang), sin(ang)) * (0.34 + 0.05 * sin(t * 0.7 + fi));
+    lobes += exp(-dot(uv - p, uv - p) * 3.2) * (0.6 + 0.4 * sin(fi * 2.3 + t * 0.3));
+  }
+  c += mix(u_colA, vec3(1.0), 0.55) * lobes * (0.22 + 0.50 * lvl);
+  float anneau = sin((r / R) * 9.0 + fbm(uv * 2.6 + vec2(t * 0.1, 0.0)) * 3.0 + t * 0.25);
+  c += mix(u_colB, vec3(1.0), 0.45) * smoothstep(0.45, 1.0, anneau) * 0.18 * a;
+  vec2 rf = uv - vec2(-0.26, 0.30);
+  c += vec3(1.0) * exp(-dot(rf, rf) * 60.0) * 0.85;
+  float sheen = pow(clamp(dot(normalize(uv + 0.0001), normalize(vec2(-0.55, 0.83))), 0.0, 1.0), 4.0);
+  c += vec3(0.90, 0.92, 0.95) * sheen * (0.18 + 0.40 * lvl) * a;
+  c += mix(u_colA, vec3(1.0), 0.4) * exp(-abs(d) * 20.0) * (0.45 + 0.75 * lvl);
+  c *= mix(0.42, 1.0, clamp(-d * 1.9, 0.0, 1.0));
+  c += (hash(gl_FragCoord.xy + t) - 0.5) * 0.012;
+  fragColor = vec4(c * a, a);
+}
+</script>
+
+<script id="frag-venise" type="x-shader/x-fragment">#version 300 es
+precision highp float;
+out vec4 fragColor;
+uniform vec2  u_res;
+uniform float u_time;
+uniform float u_level;
+uniform float u_energy;
+uniform vec3  u_colA;
+uniform vec3  u_colB;
+
+float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float noise(vec2 p){
+  vec2 i = floor(p), f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x),
+             mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
+}
+float fbm(vec2 p){
+  float s = 0.0, a = 0.5;
+  for (int i = 0; i < 5; i++) { s += a * noise(p); p = p * 2.03 + 11.7; a *= 0.5; }
+  return s;
+}
+
+// Le verre de Venise : une sphere soufflee, un corps de verre bleute qui
+// prend la lumiere, et un coeur de metal en fusion qui bat avec la voix.
+void main(){
+  vec2 uv = (gl_FragCoord.xy - 0.5 * u_res) / min(u_res.x, u_res.y) * 2.0;
+  float r = length(uv);
+  float t = u_time;
+  float lvl = clamp(u_level, 0.0, 1.0);
+  float R = 0.66 + 0.02 * sin(t * 1.1) + 0.05 * lvl;
+  float d = r - R;
+  float a = 1.0 - smoothstep(-0.012, 0.012, d);
+  vec3 c = mix(vec3(0.015, 0.020, 0.030), vec3(0.06, 0.13, 0.19),
+               clamp(-d * 3.2, 0.0, 1.0));
+  c *= 0.55 + 0.45 * a;
+  float bat = 0.30 + 0.15 * lvl + 0.03 * sin(t * 1.7);
+  float coeur = exp(-pow(r / bat, 2.0) * 2.0);
+  c += mix(vec3(1.0, 0.68, 0.32), u_colA, 0.45) * coeur * (0.65 + 1.7 * lvl);
+  float veine = fbm(uv * 4.5 + vec2(0.0, t * 0.18));
+  c += vec3(0.55, 0.76, 1.0) * smoothstep(0.58, 0.74, veine) * 0.16
+       * clamp(-d * 4.0, 0.0, 1.0);
+  c += vec3(0.55, 0.75, 0.95) * exp(-abs(d) * 30.0) * (0.55 + 0.65 * lvl);
+  vec2 rf = uv - vec2(-0.24, 0.30);
+  c += vec3(1.0) * exp(-dot(rf, rf) * 70.0) * 0.55;
+  c += (hash(gl_FragCoord.xy + t) - 0.5) * 0.012;
+  fragColor = vec4(c * a, a);
+}
+</script>
+
+<script id="frag-aurore" type="x-shader/x-fragment">#version 300 es
+precision highp float;
+out vec4 fragColor;
+uniform vec2  u_res;
+uniform float u_time;
+uniform float u_level;
+uniform float u_energy;
+uniform vec3  u_colA;
+uniform vec3  u_colB;
+
+float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float noise(vec2 p){
+  vec2 i = floor(p), f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x),
+             mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
+}
+float fbm(vec2 p){
+  float s = 0.0, a = 0.5;
+  for (int i = 0; i < 5; i++) { s += a * noise(p); p = p * 2.03 + 11.7; a *= 0.5; }
+  return s;
+}
+
+// L'aurore : sept rideaux verticaux qui montent d'un horizon, s'effilochent en
+// haut et s'allument avec la voix.
+void main(){
+  vec2 uv = (gl_FragCoord.xy - 0.5 * u_res) / min(u_res.x, u_res.y) * 2.0;
+  float r = length(uv);
+  float t = u_time * 0.40;
+  float lvl = clamp(u_level, 0.0, 1.0);
+  float disque = 1.0 - smoothstep(0.86, 1.06, r);
+  // Un horizon bas d'ou partent les rideaux.
+  float horizon = exp(-pow((uv.y + 0.62) / 0.13, 2.0)) * smoothstep(0.95, 0.25, abs(uv.x));
+  vec3 c = mix(u_colA, u_colB, 0.5) * horizon * (0.10 + 0.55 * lvl) * disque;
+  float a = horizon * 0.20 * (0.4 + lvl) * disque;
+  for (int i = 0; i < 7; i++) {
+    float fi = float(i);
+    float base = -0.48 + 0.16 * fi;
+    float x = uv.x - base
+            - 0.22 * (fbm(vec2(fi * 3.7, t * 0.9 + fi)) - 0.5) * 2.0
+            - 0.10 * (fbm(vec2(uv.y * 1.1 + fi * 2.3, t * 0.7)) - 0.5) * 2.0;
+    float largeur = 0.045 + 0.020 * fract(fi * 0.37);
+    float ruban = exp(-pow(x / largeur, 2.0));
+    float montee = smoothstep(-0.62, 0.10 + 0.75 * lvl, uv.y);
+    float effiloche = 1.0 - 0.70 * smoothstep(0.05, 0.90, uv.y);
+    float striure = 0.45 + 0.55 * noise(vec2(fi * 9.1, uv.y * 1.4 + t * 2.4));
+    vec3 teinte = mix(u_colA, u_colB, fi / 6.0);
+    float poids = ruban * montee * effiloche * striure * (0.30 + 0.95 * lvl) * disque;
+    c += teinte * poids * 1.5;
+    a += poids * 0.65;
+  }
+  a = clamp(a + 0.03 * disque, 0.0, 1.0);
+  c += (hash(gl_FragCoord.xy + t) - 0.5) * 0.012;
+  fragColor = vec4(c * a, a);
+}
+</script>
+
 <script>
 var canevas = document.getElementById('c');
 var gl = canevas.getContext('webgl2', {alpha:true, antialias:true, premultipliedAlpha:true});
@@ -268,21 +652,17 @@ function compiler(type, src){
 // Deux visages, deux façons de montrer le même état : la couleur, la vitesse
 // et le niveau de la voix viennent des mêmes uniformes pour toutes.
 var ORBES = [
-  {cle:'sphere',    nom:'sphère',    frag:'frag'},
-  {cle:'poussiere', nom:'poussière', frag:'frag-poussiere'}
+  {cle:'sphere',    nom:'sphère',         frag:'frag'},
+  {cle:'poussiere', nom:'poussière',      frag:'frag-poussiere'},
+  {cle:'noyau',     nom:'noyau liquide',  frag:'frag-noyau'},
+  {cle:'nuee',      nom:'nuée',           frag:'frag-nuee'},
+  {cle:'double',    nom:'le double',      frag:'frag-double'},
+  {cle:'bulle',     nom:'bulle de savon', frag:'frag-bulle'},
+  {cle:'perle',     nom:'perle',          frag:'frag-perle'},
+  {cle:'venise',    nom:'verre de Venise',frag:'frag-venise'},
+  {cle:'aurore',    nom:'aurore',         frag:'frag-aurore'}
 ];
-// Les matières (app/static/orbes-matiere.js) se dessinent en 2D : elles ne
-// remplacent pas les deux orbes de tissu, elles s'ajoutent à la liste.
-if (window.ORBES_MATIERE) {
-  for (var mo = 0; mo < window.ORBES_MATIERE.length; mo++) {
-    ORBES.push({cle: window.ORBES_MATIERE[mo].cle,
-                nom: window.ORBES_MATIERE[mo].nom,
-                matiere: window.ORBES_MATIERE[mo]});
-  }
-}
 var courant = null;
-var toile2 = document.getElementById('c2');
-var ctx2 = null, largeur2 = 0;
 var tampon = null, prog = null, U = null;
 
 function lier(idFragment){
@@ -316,39 +696,19 @@ function faireBoutons(){
   }
 }
 
-function redimensionnerMatiere(){
-  var dpr = Math.min(window.devicePixelRatio || 1, 2);
-  toile2.width = Math.round(window.innerWidth * dpr);
-  toile2.height = Math.round(window.innerHeight * dpr);
-  ctx2 = ctx2 || toile2.getContext('2d');
-  ctx2.setTransform(dpr, 0, 0, dpr, 0, 0);
-  largeur2 = Math.min(window.innerWidth, window.innerHeight);
-}
-
 function choisirOrbe(cle){
   var choix = ORBES[0];
   for (var i = 0; i < ORBES.length; i++){ if (ORBES[i].cle === cle) { choix = ORBES[i]; } }
   courant = choix;
-  if (choix.matiere) {
-    // Une matière se dessine en 2D plein cadre ; l'orbe de tissu s'efface.
-    canevas.style.display = 'none';
-    toile2.style.display = 'block';
-    prog = null;
-    U = null;
-    redimensionnerMatiere();
-  } else {
-    toile2.style.display = 'none';
-    canevas.style.display = 'block';
-    if (gl) {
-      var lie = lier(choix.frag);
-      prog = lie.programme;
-      U = lie.uniforms;
-      gl.useProgram(prog);
-      gl.bindBuffer(gl.ARRAY_BUFFER, tampon);
-      var pos = gl.getAttribLocation(prog, 'a_pos');
-      gl.enableVertexAttribArray(pos);
-      gl.vertexAttribPointer(pos, 2, gl.FLOAT, false, 0, 0);
-    }
+  if (gl) {
+    var lie = lier(choix.frag);
+    prog = lie.programme;
+    U = lie.uniforms;
+    gl.useProgram(prog);
+    gl.bindBuffer(gl.ARRAY_BUFFER, tampon);
+    var pos = gl.getAttribLocation(prog, 'a_pos');
+    gl.enableVertexAttribArray(pos);
+    gl.vertexAttribPointer(pos, 2, gl.FLOAT, false, 0, 0);
   }
   var boutons = document.querySelectorAll('.orbe');
   for (var k = 0; k < boutons.length; k++){
@@ -371,8 +731,7 @@ function preparerOrbes(){
   if (!choix) { try { choix = localStorage.getItem('miroir.orbe') || ''; } catch (e) { choix = ''; } }
   choisirOrbe(choix);
   window.addEventListener('resize', function(){
-    if (courant && courant.matiere) { redimensionnerMatiere(); }
-  });
+    });
 }
 if (gl) { preparerOrbes(); }
 
@@ -1286,17 +1645,6 @@ function penser(maintenant, entree){
   if (mesurePrete) { try { noeudMesure.port.postMessage(0); } catch (e) {} }
 }
 
-function dessinerMatiere(c){
-  if (!ctx2 || !courant || !courant.matiere) { return; }
-  var teinte = hsl(c.h, 0.62, 0.58);
-  var rgb = [teinte[0] * 255, teinte[1] * 255, teinte[2] * 255];
-  ctx2.clearRect(0, 0, window.innerWidth, window.innerHeight);
-  ctx2.save();
-  ctx2.translate((window.innerWidth - largeur2) / 2, (window.innerHeight - largeur2) / 2);
-  courant.matiere.dessin(ctx2, t, largeur2, rgb);
-  ctx2.restore();
-}
-
 function image(ms){
   var maintenant = (typeof ms === 'number' && !isNaN(ms)) ? ms : performance.now();
   var dt = Math.min(0.05, Math.max(0, (maintenant - dernier) / 1000));
@@ -1314,11 +1662,6 @@ function image(ms){
   var k = 1 - Math.pow(0.002, dt);
   for (var j = 0; j < 3; j++){ colA[j] += (A[j] - colA[j]) * k; colB[j] += (B[j] - colB[j]) * k; }
 
-  if (courant && courant.matiere) {
-    dessinerMatiere(c);
-    requestAnimationFrame(image);
-    return;
-  }
   if (!gl || !prog) {
     requestAnimationFrame(image);
     return;

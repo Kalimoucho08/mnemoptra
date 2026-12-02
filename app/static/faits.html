@@ -46,6 +46,18 @@ function afficher(faits) {
       });
       item.appendChild(bouton);
     }
+    // Ici on supprime pour de bon : c'est un outil d'essai, pas le miroir.
+    var effacer = el("button", "barrer", "supprimer");
+    effacer.type = "button";
+    effacer.title = "effacer ce fait pour de bon";
+    effacer.addEventListener("click", function () {
+      if (!confirm("Supprimer ce fait ? Il ne reviendra pas.")) { return; }
+      fetch("/api/faits/supprimer", { method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ numero: fait.numero, texte: fait.texte }) })
+        .then(function (r) { return r.json(); })
+        .then(function (d) { if (d.faits) { afficher(d.faits); } });
+    });
+    item.appendChild(effacer);
     liste.appendChild(item);
   });
 }

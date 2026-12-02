@@ -1848,20 +1848,29 @@ def test_serveur():
                  and "getElementById('dit').textContent = texte" in page_miroir)
         verifier("la page du miroir ramène au fil et à la mémoire",
                  'href="/fil"' in page_miroir and 'href="/memoire"' in page_miroir)
-        # Deux orbes de tissu depuis le 28/10/2026 (maillage et filaments sont
-        # archives dans ~/coding2/tools/webgl-orbes/), plus sept matières
-        # dessinées en 2D depuis le 02/12/2026. La barre se construit depuis la
-        # liste : ce sont les clés qui comptent, pas un bouton écrit à la main.
-        verifier("la page du miroir offre les deux orbes de tissu",
-                 all("{cle:'%s'" % cle in page_miroir
-                     for cle in ("sphere", "poussiere")))
-        verifier("la page du miroir charge les orbes de matière",
-                 'src="/static/orbes-matiere.js"' in page_miroir)
-        with urllib.request.urlopen(base + "/static/orbes-matiere.js", timeout=5) as reponse:
-            matieres = reponse.read().decode("utf-8")
-        verifier("sept matières sont proposées",
-                 matieres.count('cle: "') == 7,
-                 "compte %d matière(s)" % matieres.count('cle: "'))
+        # Neuf orbes, toutes en shader depuis le 02/12/2026 : les deux de tissu
+        # du 28/10 (maillage et filaments archives dans
+        # ~/coding2/tools/webgl-orbes/) et sept matières refaites en shader
+        # parce que le dessin 2D ne bougeait pas avec la voix. La barre se
+        # construit depuis la liste : ce sont les clés qui comptent, pas un
+        # bouton écrit à la main.
+        CLES_ORBES = ("sphere", "poussiere", "noyau", "nuee", "double", "bulle",
+                      "perle", "venise", "aurore")
+        verifier("la page du miroir offre les neuf orbes",
+                 all("{cle:'%s'" % cle in page_miroir for cle in CLES_ORBES)
+                 and page_miroir.count("{cle:'") == len(CLES_ORBES))
+        verifier("chaque orbe nouveau a son shader dans la page",
+                 all('id="frag-%s"' % cle in page_miroir for cle in CLES_ORBES[2:]))
+        # Chaque shader doit lire le niveau du micro, sinon il ne réagit pas à
+        # la voix — c'était le défaut reproché aux matières en 2D.
+        verifier("chaque shader d'orbe lit le niveau du micro",
+                 all(page_miroir.split('id="frag-%s"' % cle)[1].split("</script>")[0]
+                     .count("u_level") >= 1 for cle in CLES_ORBES[2:]))
+        verifier("le dessin 2D des matières n'est plus servi",
+                 'src="/static/orbes-matiere.js"' not in page_miroir
+                 and not os.path.exists(os.path.join(
+                     os.path.dirname(os.path.abspath(__file__)), "static",
+                     "orbes-matiere.js")))
         # La voix se choisit dans le miroir le temps de l'essai ; sa place
         # définitive est dans l'administration.
         with urllib.request.urlopen(base + "/api/voix", timeout=5) as reponse:

@@ -53,6 +53,17 @@ def _reecrire(lignes):
     os.replace(temporaire, FICHIER)
 
 
+def vider():
+    """Efface tous les faits d'un coup : le fichier ne garde que son en-tête.
+
+    Miroir ne supprime jamais, il barre. Mnemoptra, lui, est un outil d'essai :
+    son propriétaire veut pouvoir repartir de zéro (demandé le 02/12/2026).
+    """
+    with VERROU:
+        _reecrire([DEBUT])
+        return 0
+
+
 def _normaliser(texte):
     texte = unicodedata.normalize("NFD", str(texte))
     texte = "".join(c for c in texte if unicodedata.category(c) != "Mn")
@@ -264,6 +275,26 @@ def corriger(numero, nouveau, texte_attendu=None):
 
 
 @_sous_verrou
+def supprimer(numero, texte_attendu=None):
+    """Efface une ligne pour de bon — ce que le miroir ne fait jamais.
+
+    Mnemoptra est un outil d'essai : un fait faux doit pouvoir disparaître au
+    lieu d'être barré (demandé le 02/12/2026). Le numéro peut avoir glissé,
+    donc on refuse plutôt que d'effacer un autre fait en silence.
+    """
+    with VERROU:
+        lignes = _lignes()
+        if numero < 0 or numero >= len(lignes) or not lignes[numero].startswith("- "):
+            return False
+        if texte_attendu:
+            corps_lu = re.sub(r"^-\s+(~~)?\s*\*\*[^*]+\*\*\s*·\s*", "", lignes[numero])
+            corps_lu = corps_lu.split(" · *")[0].replace("~~", "").strip()
+            if " ".join(corps_lu.split()) != " ".join(str(texte_attendu).split()):
+                return False
+        _reecrire(lignes[:numero] + lignes[numero + 1:])
+        return True
+
+
 def retablir(numero, texte_attendu=None):
     """Défait un barre : la ligne redevient vivante, et le geste est daté.
 

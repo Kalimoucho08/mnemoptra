@@ -103,6 +103,19 @@
     <ul id="reperes" class="reperes"></ul>
   </div>
 
+  <h2>Effacer</h2>
+  <div class="bloc">
+    <div class="titre">Repartir de zéro</div>
+    <p class="aide">Le miroir barre et garde l’histoire. Ici, on <b>supprime</b> : c’est
+      un outil d’essai, ce qui s’est dit doit pouvoir disparaître sans laisser de trace.</p>
+    <p class="etat" id="effacer-etat">…</p>
+    <div class="gestes">
+      <button class="petit" type="button" id="effacer-conversations">Effacer les conversations</button>
+      <button class="petit" type="button" id="effacer-faits">Effacer les faits</button>
+      <button class="petit" type="button" id="effacer-tout">Tout remettre à zéro</button>
+    </div>
+  </div>
+
   <h2>Les clés</h2>
   <div class="bloc">
     <div class="titre">Ce qui paie les réponses</div>
@@ -287,8 +300,40 @@
       enregistrer();
     }
   });
+  function direEffacer(texte) {
+    var zone = $("effacer-etat");
+    if (zone) { zone.textContent = texte; }
+  }
+  function chargerEffacer() {
+    fetch("/api/effacer").then(function (r) { return r.json(); }).then(function (d) {
+      direEffacer(d.conversations + " fichier(s) de conversation, " + d.resumes +
+                  " résumé(s), " + d.faits + " fait(s).");
+    }).catch(function () { direEffacer("le serveur ne répond pas"); });
+  }
+  function effacer(quoi, question) {
+    if (!confirm(question)) { return; }
+    fetch("/api/effacer", { method: "POST", headers: { "Content-Type": "application/json" },
+                            body: JSON.stringify({ quoi: quoi }) })
+      .then(function (r) { return r.json(); })
+      .then(function (d) {
+        if (d.erreur) { direEffacer(d.erreur); return; }
+        chargerEffacer();
+      })
+      .catch(function () { direEffacer("le serveur ne répond pas"); });
+  }
+  $("effacer-conversations").addEventListener("click", function () {
+    effacer("conversations", "Effacer toutes les conversations ? On ne pourra pas les relire.");
+  });
+  $("effacer-faits").addEventListener("click", function () {
+    effacer("faits", "Effacer tous les faits retenus ?");
+  });
+  $("effacer-tout").addEventListener("click", function () {
+    effacer("tout", "Tout remettre à zéro : conversations, faits, fiches, souvenirs ?");
+  });
+
   charger();
   chargerCles();
+  chargerEffacer();
 })();
 </script>
 </body></html>

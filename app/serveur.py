@@ -27,6 +27,7 @@ import cles
 import contradictions
 import detresse
 import dictee
+import effacement
 import ecoute
 import faits
 import fil
@@ -627,6 +628,10 @@ class Mnemoptra(BaseHTTPRequestHandler):
                 return self._statique("/admin.html")
             if chemin == "/api/prompt":
                 return self._prompt()
+            if chemin == "/api/effacer":
+                # Ce qui reste, en clair : une suppression qu'on ne mesure pas
+                # est une suppression qu'on croit faite.
+                return self._json(200, effacement.etat())
             if chemin == "/api/voix":
                 # La voix choisie et les quatre proposées ; le fichier dit tout.
                 return self._json(200, reglages.etat())
@@ -849,6 +854,8 @@ class Mnemoptra(BaseHTTPRequestHandler):
             return self._prompt_defaut()
         if urlparse(self.path).path == "/api/faits/annuler":
             return self._annuler_fait()
+        if urlparse(self.path).path == "/api/faits/supprimer":
+            return self._supprimer_fait()
         if urlparse(self.path).path == "/api/faits/corriger":
             return self._corriger_fait()
         if urlparse(self.path).path == "/api/faits/retablir":
@@ -863,6 +870,8 @@ class Mnemoptra(BaseHTTPRequestHandler):
             return self._marquer_visite()
         if urlparse(self.path).path == "/api/notation":
             return self._notation_ecrire()
+        if urlparse(self.path).path == "/api/effacer":
+            return self._effacer()
         if urlparse(self.path).path == "/api/voix":
             return self._voix_choisir()
         if urlparse(self.path).path == "/api/parler":
@@ -1226,6 +1235,15 @@ class Mnemoptra(BaseHTTPRequestHandler):
                           str(demande.get("texte") or "") or None)
         return self._json(200 if ok else 400, {"ok": ok, "faits": faits.lire()})
 
+    def _supprimer_fait(self):
+        """Efface un fait pour de bon (le miroir, lui, ne fait que barrer)."""
+        demande = self._corps_json()
+        if demande is None:
+            return None
+        ok = faits.supprimer(int(demande.get("numero", -1)),
+                             str(demande.get("texte") or "") or None)
+        return self._json(200 if ok else 400, {"ok": ok, "faits": faits.lire()})
+
     def _corps_json(self, maximum=None):
         """Le corps d'un POST, ou None si la demande ne tient pas debout."""
         longueur = int(self.headers.get("Content-Length") or 0)
@@ -1292,6 +1310,24 @@ class Mnemoptra(BaseHTTPRequestHandler):
             _signaler("voix", erreur)
             return self._json(503, {"erreur": str(erreur)[:200]})
         return self._envoyer(200, audio, "audio/wav")
+
+    def _effacer(self):
+        """Efface conversations, faits ou tout — sans retour possible."""
+        longueur = int(self.headers.get("Content-Length") or 0)
+        if longueur <= 0 or longueur > 4096:
+            return self._json(413, {"erreur": "demande trop longue"})
+        try:
+            demande = json.loads(self.rfile.read(longueur).decode("utf-8"))
+        except (ValueError, UnicodeDecodeError):
+            return self._json(400, {"erreur": "demande illisible"})
+        quoi = (demande.get("quoi") or "").strip()
+        if quoi == "conversations":
+            return self._json(200, effacement.conversations())
+        if quoi == "faits":
+            return self._json(200, effacement.faits_())
+        if quoi == "tout":
+            return self._json(200, effacement.tout())
+        return self._json(400, {"erreur": "quoi effacer ?"})
 
     def _voix_choisir(self):
         """Pose la voix choisie : elle prend effet au prochain mot dit."""
