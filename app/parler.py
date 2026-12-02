@@ -26,6 +26,7 @@ WORKER = RACINE / {
     "studio": "voix-worker-studio.py",
 }.get(MOTEUR, "voix-worker.py")
 import composants
+import reglages
 
 PYTHON = Path(os.environ.get("MNEMOPTRA_PYTHON_VOIX") or (composants.python_voix() or sys.executable))
 CHARGEMENT_MAX = 300     # premier chargement (processeur) : jusqu'à cinq minutes
@@ -58,8 +59,12 @@ class Parler:
                              % (WORKER, PYTHON))
             raise RuntimeError("La voix n'est pas encore installée : je peux écrire "
                                "à la place, si tu veux.")
+        commande = [str(PYTHON), str(WORKER)]
+        voix = reglages.voix()
+        if voix:
+            commande += ["--voix", voix]
         self._proc = subprocess.Popen(
-            [str(PYTHON), str(WORKER)],
+            commande,
             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
             text=True, bufsize=1, env=dict(os.environ, HF_HOME=str(composants.CACHE_MODELE)))
         fin = time.time() + CHARGEMENT_MAX
@@ -135,6 +140,15 @@ class Parler:
         self._derniere_erreur = message or "panne du worker de voix"
         self._jeter_le_worker()
 
+    def changer_voix(self):
+        """La voix choisie s'applique tout de suite : on jette le worker, le prochain
+        démarre avec l'autre voix. Le préchauffage est relancé en fond pour que la
+        phrase suivante ne paie pas le chargement.
+        """
+        with self._verrou:
+            self._jeter_le_worker()
+        self.prechauffer()
+
     def synthetiser(self, texte):
         """Rend un WAV (octets) ou lève une erreur lisible."""
         texte = (texte or "").strip()
@@ -182,3 +196,8 @@ def instance():
 
 def prechauffer():
     _instance.prechauffer()
+
+
+def changer_voix():
+    """La voix choisie prend effet au prochain démarrage du worker."""
+    _instance.changer_voix()

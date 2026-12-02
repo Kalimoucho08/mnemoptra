@@ -5,6 +5,14 @@
 <style>
   html,body{margin:0;height:100%;background:#080a0e;overflow:hidden;font-family:Georgia,serif}
   #c{display:block;width:100vw;height:100vh}
+  #c2{display:none;position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none}
+  #voix{position:fixed;right:16px;top:50%;transform:translateY(-50%);display:flex;
+        flex-direction:column;gap:6px;align-items:flex-end;z-index:6}
+  #voix .titre{font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:#6f6a63}
+  #voix button{font-size:11px;padding:4px 11px;opacity:.45;background:rgba(255,255,255,.03);
+        border-color:rgba(255,255,255,.10)}
+  #voix button:hover{opacity:.85}
+  #voix button.on{opacity:1;border-color:rgba(255,255,255,.35);color:#fff}
   #etat{position:fixed;left:0;right:0;bottom:104px;text-align:center;color:#8d8a83;
         font-size:13px;letter-spacing:.16em;text-transform:uppercase;pointer-events:none}
   #bas{position:fixed;left:0;right:0;bottom:34px;display:flex;gap:22px;justify-content:center;align-items:center}
@@ -60,6 +68,7 @@
   #orbes button.on{opacity:1;border-color:rgba(255,255,255,.35);color:#fff}
 </style></head><body>
 <canvas id="c"></canvas>
+<canvas id="c2"></canvas>
 <div id="etat">en veille</div>
 <div id="textes">
   <div id="reponse"></div>
@@ -82,10 +91,8 @@
   <button id="texte" type="button" aria-pressed="false" title="Afficher ou masquer le texte de la conversation">texte</button>
   <span id="recu" aria-live="polite"></span>
 </div>
-<div id="orbes">
-  <button class="orbe" type="button" data-orbe="sphere">sphère</button>
-  <button class="orbe" type="button" data-orbe="poussiere">poussière</button>
-</div>
+<div id="orbes"></div>
+<div id="voix" aria-label="le choix de la voix"></div>
 
 <script id="vert" type="x-shader/x-vertex">#version 300 es
 in vec2 a_pos;
@@ -239,6 +246,7 @@ void main(){
 }
 </script>
 
+<script src="/static/orbes-matiere.js"></script>
 <script>
 var canevas = document.getElementById('c');
 var gl = canevas.getContext('webgl2', {alpha:true, antialias:true, premultipliedAlpha:true});
@@ -263,6 +271,18 @@ var ORBES = [
   {cle:'sphere',    nom:'sphère',    frag:'frag'},
   {cle:'poussiere', nom:'poussière', frag:'frag-poussiere'}
 ];
+// Les matières (app/static/orbes-matiere.js) se dessinent en 2D : elles ne
+// remplacent pas les deux orbes de tissu, elles s'ajoutent à la liste.
+if (window.ORBES_MATIERE) {
+  for (var mo = 0; mo < window.ORBES_MATIERE.length; mo++) {
+    ORBES.push({cle: window.ORBES_MATIERE[mo].cle,
+                nom: window.ORBES_MATIERE[mo].nom,
+                matiere: window.ORBES_MATIERE[mo]});
+  }
+}
+var courant = null;
+var toile2 = document.getElementById('c2');
+var ctx2 = null, largeur2 = 0;
 var tampon = null, prog = null, U = null;
 
 function lier(idFragment){
@@ -279,17 +299,57 @@ function lier(idFragment){
     colA: gl.getUniformLocation(programme,'u_colA'), colB: gl.getUniformLocation(programme,'u_colB')}};
 }
 
+function faireBoutons(){
+  var barre = document.getElementById('orbes');
+  if (!barre) { return; }
+  barre.innerHTML = '';
+  for (var i = 0; i < ORBES.length; i++){
+    var b = document.createElement('button');
+    b.className = 'orbe';
+    b.type = 'button';
+    b.setAttribute('data-orbe', ORBES[i].cle);
+    b.textContent = ORBES[i].nom;
+    b.addEventListener('click', (function(cle){
+      return function(){ choisirOrbe(cle); };
+    })(ORBES[i].cle));
+    barre.appendChild(b);
+  }
+}
+
+function redimensionnerMatiere(){
+  var dpr = Math.min(window.devicePixelRatio || 1, 2);
+  toile2.width = Math.round(window.innerWidth * dpr);
+  toile2.height = Math.round(window.innerHeight * dpr);
+  ctx2 = ctx2 || toile2.getContext('2d');
+  ctx2.setTransform(dpr, 0, 0, dpr, 0, 0);
+  largeur2 = Math.min(window.innerWidth, window.innerHeight);
+}
+
 function choisirOrbe(cle){
   var choix = ORBES[0];
   for (var i = 0; i < ORBES.length; i++){ if (ORBES[i].cle === cle) { choix = ORBES[i]; } }
-  var lie = lier(choix.frag);
-  prog = lie.programme;
-  U = lie.uniforms;
-  gl.useProgram(prog);
-  gl.bindBuffer(gl.ARRAY_BUFFER, tampon);
-  var pos = gl.getAttribLocation(prog, 'a_pos');
-  gl.enableVertexAttribArray(pos);
-  gl.vertexAttribPointer(pos, 2, gl.FLOAT, false, 0, 0);
+  courant = choix;
+  if (choix.matiere) {
+    // Une matière se dessine en 2D plein cadre ; l'orbe de tissu s'efface.
+    canevas.style.display = 'none';
+    toile2.style.display = 'block';
+    prog = null;
+    U = null;
+    redimensionnerMatiere();
+  } else {
+    toile2.style.display = 'none';
+    canevas.style.display = 'block';
+    if (gl) {
+      var lie = lier(choix.frag);
+      prog = lie.programme;
+      U = lie.uniforms;
+      gl.useProgram(prog);
+      gl.bindBuffer(gl.ARRAY_BUFFER, tampon);
+      var pos = gl.getAttribLocation(prog, 'a_pos');
+      gl.enableVertexAttribArray(pos);
+      gl.vertexAttribPointer(pos, 2, gl.FLOAT, false, 0, 0);
+    }
+  }
   var boutons = document.querySelectorAll('.orbe');
   for (var k = 0; k < boutons.length; k++){
     boutons[k].classList.toggle('on', boutons[k].getAttribute('data-orbe') === choix.cle);
@@ -304,17 +364,15 @@ function preparerOrbes(){
   gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1, 3,-1, -1,3]), gl.STATIC_DRAW);
   gl.enable(gl.BLEND);
   gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+  faireBoutons();
   var choix = '';
   var demande = /[?&]orbe=([a-z]+)/.exec(location.search);
   if (demande) { choix = demande[1]; }
   if (!choix) { try { choix = localStorage.getItem('miroir.orbe') || ''; } catch (e) { choix = ''; } }
   choisirOrbe(choix);
-  var boutons = document.querySelectorAll('.orbe');
-  for (var k = 0; k < boutons.length; k++){
-    boutons[k].addEventListener('click', function(){
-      choisirOrbe(this.getAttribute('data-orbe'));
-    });
-  }
+  window.addEventListener('resize', function(){
+    if (courant && courant.matiere) { redimensionnerMatiere(); }
+  });
 }
 if (gl) { preparerOrbes(); }
 
@@ -1210,8 +1268,18 @@ function penser(maintenant, entree){
   if (mesurePrete) { try { noeudMesure.port.postMessage(0); } catch (e) {} }
 }
 
+function dessinerMatiere(c){
+  if (!ctx2 || !courant || !courant.matiere) { return; }
+  var teinte = hsl(c.h, 0.62, 0.58);
+  var rgb = [teinte[0] * 255, teinte[1] * 255, teinte[2] * 255];
+  ctx2.clearRect(0, 0, window.innerWidth, window.innerHeight);
+  ctx2.save();
+  ctx2.translate((window.innerWidth - largeur2) / 2, (window.innerHeight - largeur2) / 2);
+  courant.matiere.dessin(ctx2, t, largeur2, rgb);
+  ctx2.restore();
+}
+
 function image(ms){
-  if (!gl || !prog) { return; }
   var maintenant = (typeof ms === 'number' && !isNaN(ms)) ? ms : performance.now();
   var dt = Math.min(0.05, Math.max(0, (maintenant - dernier) / 1000));
   dernier = maintenant; t += dt;
@@ -1228,6 +1296,15 @@ function image(ms){
   var k = 1 - Math.pow(0.002, dt);
   for (var j = 0; j < 3; j++){ colA[j] += (A[j] - colA[j]) * k; colB[j] += (B[j] - colB[j]) * k; }
 
+  if (courant && courant.matiere) {
+    dessinerMatiere(c);
+    requestAnimationFrame(image);
+    return;
+  }
+  if (!gl || !prog) {
+    requestAnimationFrame(image);
+    return;
+  }
   gl.uniform2f(U.res, canevas.width, canevas.height);
   gl.uniform1f(U.time, t);
   gl.uniform1f(U.level, niveau);
@@ -1241,6 +1318,43 @@ function image(ms){
 }
 
 requestAnimationFrame(image);
+
+// -- la voix, en direct (temporaire) -----------------------------------------
+// Ce panneau vit dans le miroir le temps de l'essai ; sa place définitive est
+// dans l'administration. Il ne fait que deux choses : lire le choix courant,
+// et le poser. La voix prend effet au mot suivant (le worker se relance).
+function chargerVoix(){
+  fetch('/api/voix').then(function(reponse){ return reponse.json(); }).then(function(d){
+    var boite = document.getElementById('voix');
+    if (!boite) { return; }
+    boite.innerHTML = '';
+    var titre = document.createElement('span');
+    titre.className = 'titre';
+    titre.textContent = 'la voix';
+    boite.appendChild(titre);
+    var choix = d.choix || [];
+    for (var i = 0; i < choix.length; i++){
+      var voix = choix[i];
+      var b = document.createElement('button');
+      b.className = 'voix' + (voix.fichier === d.voix ? ' on' : '');
+      b.type = 'button';
+      b.textContent = voix.nom;
+      b.addEventListener('click', (function(fichier){
+        return function(){ choisirVoix(fichier); };
+      })(voix.fichier));
+      boite.appendChild(b);
+    }
+  }).catch(function(){});
+}
+function choisirVoix(fichier){
+  fetch('/api/voix', {method: 'POST',
+                      headers: {'Content-Type': 'application/json'},
+                      body: JSON.stringify({voix: fichier})})
+    .then(function(reponse){ return reponse.json(); })
+    .then(function(){ chargerVoix(); })
+    .catch(function(){});
+}
+chargerVoix();
 
 // L'horloge du tour de parole : 60 ms devant la fenêtre, une seconde quand
 // elle est cachée — largement assez pour une attente de deux à quatre secondes.

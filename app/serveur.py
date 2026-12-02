@@ -48,6 +48,7 @@ import catalogue
 import vote
 import recherche
 import redaction
+import reglages
 import regles
 import sauvegarde_externe
 import semantique
@@ -626,6 +627,9 @@ class Mnemoptra(BaseHTTPRequestHandler):
                 return self._statique("/admin.html")
             if chemin == "/api/prompt":
                 return self._prompt()
+            if chemin == "/api/voix":
+                # La voix choisie et les quatre proposées ; le fichier dit tout.
+                return self._json(200, reglages.etat())
             if chemin == "/api/cles":
                 # Ce que la page peut savoir : présente ou absente. Jamais la valeur.
                 return self._json(200, cles.etat())
@@ -859,6 +863,8 @@ class Mnemoptra(BaseHTTPRequestHandler):
             return self._marquer_visite()
         if urlparse(self.path).path == "/api/notation":
             return self._notation_ecrire()
+        if urlparse(self.path).path == "/api/voix":
+            return self._voix_choisir()
         if urlparse(self.path).path == "/api/parler":
             return self._parler()
         if urlparse(self.path).path == "/api/nouveau":
@@ -1286,6 +1292,27 @@ class Mnemoptra(BaseHTTPRequestHandler):
             _signaler("voix", erreur)
             return self._json(503, {"erreur": str(erreur)[:200]})
         return self._envoyer(200, audio, "audio/wav")
+
+    def _voix_choisir(self):
+        """Pose la voix choisie : elle prend effet au prochain mot dit."""
+        longueur = int(self.headers.get("Content-Length") or 0)
+        if longueur <= 0 or longueur > 4096:
+            return self._json(413, {"erreur": "demande trop longue"})
+        try:
+            demande = json.loads(self.rfile.read(longueur).decode("utf-8"))
+        except (ValueError, UnicodeDecodeError):
+            return self._json(400, {"erreur": "demande illisible"})
+        fichier = (demande.get("voix") or "").strip()
+        try:
+            reglages.ecrire_voix(fichier)
+        except ValueError:
+            return self._json(400, {"erreur": "voix inconnue"})
+        try:
+            parler.changer_voix()
+        except Exception as erreur:
+            _signaler("voix", erreur)
+            return self._json(503, {"erreur": "la voix ne se relance pas"})
+        return self._json(200, reglages.etat())
 
     def _parler_en_flux(self, texte):
         """Le son au fur et à mesure (44 100 Hz, un canal, flottant 32 bits)."""
