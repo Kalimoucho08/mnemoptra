@@ -1870,6 +1870,11 @@ def test_serveur():
                  len(voix_etat.get("choix") or []) == 4 and bool(voix_etat.get("voix")))
         verifier("le panneau de la voix est dans le miroir",
                  'id="voix"' in page_miroir and "function choisirVoix" in page_miroir)
+        # Chrome crée un contexte audio muet hors d'un geste : la voix arrivait
+        # sans un son, et la mesure du micro avec elle (02/12/2026).
+        verifier("l'audio se débloque au premier contact",
+                 "function debloquerAudio" in page_miroir
+                 and page_miroir.count("debloquerAudio()") >= 2)
         verifier("chaque orbe a son shader",
                  'id="frag"' in page_miroir and "frag-poussiere" in page_miroir)
         verifier("les orbes archives ne sont plus dans la page",

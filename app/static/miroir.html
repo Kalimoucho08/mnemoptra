@@ -544,6 +544,18 @@ function contexteAudio(){
   return contexte;
 }
 
+// Chrome donne un contexte muet s'il est créé hors d'un geste. La voix arrivait
+// alors sans un son — et la mesure du micro avec elle (constaté le 02/12/2026
+// sur un onglet ouvert par l'automate). On débloque donc au premier contact, et
+// on le redemande juste avant chaque lecture.
+function debloquerAudio(){
+  var cx = contexteAudio();
+  if (cx && cx.state === 'suspended') { cx.resume().catch(function(){}); }
+}
+['pointerdown', 'keydown', 'touchstart'].forEach(function (type) {
+  document.addEventListener(type, debloquerAudio, true);
+});
+
 // Le fil audio mesure le son en continu, même fenêtre cachée. Il rend le PIC
 // écoulé depuis la dernière demande : à une lecture par seconde (fenêtre
 // cachée), aucune syllabe ne passe entre deux tours. Si le navigateur n'a pas
@@ -766,7 +778,12 @@ function demarrer(){
       majBoutons();
       afficher('ecoute');
     })
-    .catch(function(){ signale('Le micro n’est pas autorisé — autorise-le dans Chrome (cadenas de l’adresse).'); });
+    .catch(function(erreur){
+      // Le nom de l'erreur dit quoi faire : refus d'autorisation, ou pas de
+      // micro du tout. Sans lui, la personne ne peut pas trancher.
+      signale('Le micro n’est pas autorisé (' + ((erreur && erreur.name) || 'refus') +
+              ') — autorise-le dans Chrome (cadenas de l’adresse).');
+    });
 }
 
 function arreter(){
@@ -1037,6 +1054,7 @@ function jouerBloc(bloc, identifiant){
     debutLecture = performance.now();
     interruptionDepuis = 0;
     afficher("parle");
+    debloquerAudio();
     audio.play().catch(function(){ resoudre(); });
   });
 }
