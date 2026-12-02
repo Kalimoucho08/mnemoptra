@@ -1,9 +1,9 @@
-"""Dictée locale — le micro de la page, transcrit par le worker Whisper du DSH.
+"""Dictée locale — le micro de la page, transcrit par Whisper, chez soi.
 
-On réutilise le worker du greffon dsh-whisper-local (faster-whisper
-large-v3-turbo, venv ~/.venvs/whisper-gpu). Il décode le WAV 16 kHz sans PyAV,
-garde le modèle chargé entre deux dictées, et rend la VRAM après cinq minutes.
-Rien n'est envoyé à un service externe.
+Le transcripteur est un petit service livré avec l'application (app/ecoute-whisper.py),
+lancé par le Python de l'atelier (app/composants.py : faster-whisper large-v3-turbo dans
+~/.local/share/mnemoptra). Il garde le modèle chargé entre deux dictées et rend la
+carte graphique après cinq minutes. Rien n'est envoyé à un service externe.
 """
 import json
 import os
@@ -17,11 +17,13 @@ import time
 from pathlib import Path
 
 # Le transcripteur vit hors du programme : un petit service qui garde le modèle
-# en mémoire entre deux dictées. On ne devine pas son chemin — l'installation le
-# donne par MNEMOPTRA_WHISPER_WORKER ; sans lui, la dictée répond « pas installée »
-# au lieu d'échouer en silence.
-WORKER = Path(os.environ.get("MNEMOPTRA_WHISPER_WORKER") or "")
-PYTHON = Path(os.environ.get("MNEMOPTRA_PYTHON_DICTEE") or sys.executable)
+# en mémoire entre deux dictées. Celui de l'application est livré avec elle
+# (app/ecoute-whisper.py) ; l'atelier fournit le Python qui sait le faire tourner.
+# Les variables d'environnement restent, pour qui installe ailleurs.
+import composants
+
+WORKER = Path(os.environ.get("MNEMOPTRA_WHISPER_WORKER") or (Path(__file__).resolve().parent / "ecoute-whisper.py"))
+PYTHON = Path(os.environ.get("MNEMOPTRA_PYTHON_DICTEE") or (composants.python_dictee() or sys.executable))
 # Le modèle de transcription de l'application. « large-v3-turbo » rend le même texte
 # que « large-v3 » sur de vraies dictées — mêmes mots, et surtout rien d'ajouté en fin
 # de dictée (mesuré le 07/11/2026 : 16 s, 81 s et 2 min 51 s ; T11 et T12 dans
@@ -35,7 +37,10 @@ LANGUE = "fr"
 # Le texte d'amorce donné à Whisper avant la dictée : il l'aide à écrire les noms
 # propres que le programme connaît déjà. Un utilisateur neuf n'a rien à annoncer,
 # donc rien d'inventé ; l'amorce se règle par MNEMOPTRA_AMORCE_DICTEE.
-AMORCE = os.environ.get("MNEMOPTRA_AMORCE_DICTEE", "").strip() or "Conversation en français."
+AMORCE = (os.environ.get("MNEMOPTRA_AMORCE_DICTEE", "").strip()
+          # Le nom du produit, pour que Whisper l'écrive comme il faut plutôt que
+          # d'inventer (« Mnumoptra », mesuré le 02/12/2026).
+          or "Conversation en français, à propos de Mnemoptra.")
 CHARGEMENT_MAX = 150
 TRANSCRIPTION_MAX = 120
 INACTIVITE_MAX = 300
@@ -63,15 +68,16 @@ class Dictee:
         if not str(WORKER) or not WORKER.is_file() or not PYTHON.is_file():
             # Le message s'adresse à la personne devant l'écran, pas à qui installe :
             # les noms de variables restent dans le journal, pour le diagnostic.
-            sys.stderr.write("[dictee] transcripteur absent : MNEMOPTRA_WHISPER_WORKER "
-                             "et MNEMOPTRA_PYTHON_DICTEE ne désignent aucun fichier.\n")
+            sys.stderr.write("[dictee] transcripteur absent : %s ou %s manque.\n"
+                             % (WORKER, PYTHON))
             raise RuntimeError("La dictée n'est pas encore installée : je peux écrire "
                                "à la place, si tu veux.")
         self._proc = subprocess.Popen(
-            [str(PYTHON), str(WORKER), "--model", MODELE, "--device", "cuda",
+            [str(PYTHON), str(WORKER), "--model", MODELE,
+             "--device", os.environ.get("MNEMOPTRA_APPAREIL_DICTEE", "auto"),
              "--compute-type", TYPE_CALCUL],
             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-            text=True, bufsize=1)
+            text=True, bufsize=1, env=dict(os.environ, HF_HOME=str(composants.CACHE_MODELE)))
         fin = time.time() + CHARGEMENT_MAX
         while time.time() < fin:
             message = self._lire(CHARGEMENT_MAX)

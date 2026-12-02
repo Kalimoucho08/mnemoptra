@@ -1,9 +1,10 @@
 """La voix du miroir — synthèse locale par Kyutai, dans son propre atelier.
 
 Le serveur reste en stdlib : le modèle vit dans un processus séparé, lancé une fois et
-gardé en mémoire. Rien ne sort de la machine. L'atelier (un environnement Python à part,
-avec le moteur de voix) se déclare par MNEMOPTRA_PYTHON_VOIX ; sans lui, la voix est
-simplement absente.
+gardé en mémoire. Rien ne sort de la machine. L'atelier de l'application (app/composants.py :
+un Python à part, avec le moteur de voix et ses modèles sous ~/.local/share/mnemoptra)
+fournit ce Python ; MNEMOPTRA_PYTHON_VOIX peut en désigner un autre. Sans atelier, la
+voix est simplement absente.
 """
 import json
 import os
@@ -24,7 +25,9 @@ WORKER = RACINE / {
     "zonos": "voix-worker-zonos.py",
     "studio": "voix-worker-studio.py",
 }.get(MOTEUR, "voix-worker.py")
-PYTHON = Path(os.environ.get("MNEMOPTRA_PYTHON_VOIX") or sys.executable)
+import composants
+
+PYTHON = Path(os.environ.get("MNEMOPTRA_PYTHON_VOIX") or (composants.python_voix() or sys.executable))
 CHARGEMENT_MAX = 300     # premier chargement (processeur) : jusqu'à cinq minutes
 SYNTHESE_MAX = 180
 
@@ -51,14 +54,14 @@ class Parler:
         if not WORKER.is_file() or not PYTHON.is_file():
             # Même règle que la dictée : la personne lit une phrase simple, le
             # journal dit quoi régler.
-            sys.stderr.write("[voix] atelier absent : MNEMOPTRA_PYTHON_VOIX ne désigne "
-                             "aucun fichier.\n")
+            sys.stderr.write("[voix] atelier absent : %s ou %s manque.\n"
+                             % (WORKER, PYTHON))
             raise RuntimeError("La voix n'est pas encore installée : je peux écrire "
                                "à la place, si tu veux.")
         self._proc = subprocess.Popen(
             [str(PYTHON), str(WORKER)],
             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-            text=True, bufsize=1)
+            text=True, bufsize=1, env=dict(os.environ, HF_HOME=str(composants.CACHE_MODELE)))
         fin = time.time() + CHARGEMENT_MAX
         try:
             while time.time() < fin:
