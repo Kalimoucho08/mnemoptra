@@ -144,7 +144,7 @@ standard, sans dépendance à installer.
 
 ```bash
 python3 app/serveur.py     # ouvre http://127.0.0.1:8812 — la page de connexion d'abord
-python3 app/verifier.py    # la suite de contrôles : 469 contrôles, 0 échec (mesuré le 03/12/2026)
+python3 app/verifier.py    # la suite de contrôles : 473 contrôles, 0 échec (mesuré le 03/12/2026)
 ```
 
 La première fois, la mémoire est vide : les pages s'ouvrent, il n'y a rien à chercher, et c'est

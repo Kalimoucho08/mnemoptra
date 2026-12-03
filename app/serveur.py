@@ -106,6 +106,16 @@ def _relancer(env, delai=0.0):
         _partir()
 
 
+def _env_sans_profil():
+    """L'environnement du processus, débarrassé des chemins d'un profil.
+
+    Les clés d'un profil précédent ne doivent pas survivre : un prompt de banque
+    d'avant, sans cette coupe, resterait en vigueur chez le suivant — et un serveur
+    fermé garderait en mémoire les chemins de celui qu'on vient de quitter.
+    """
+    return {cle: valeur for cle, valeur in os.environ.items() if cle not in PROFILS_CLES}
+
+
 def _appliquer_profil():
     """Pose les chemins du profil désigné, puis se relance pour qu'ils soient lus.
 
@@ -119,9 +129,7 @@ def _appliquer_profil():
     if not env:
         sys.stderr.write("[profil] %s est inconnu : page de connexion\n" % slug)
         return False
-    # Les clés d'un profil précédent ne doivent pas survivre : un prompt de banque
-    # d'avant, sans cette coupe, resterait en vigueur chez le suivant.
-    nouveau = {cle: valeur for cle, valeur in os.environ.items() if cle not in PROFILS_CLES}
+    nouveau = _env_sans_profil()
     nouveau.update(env)
     nouveau["MNEMOPTRA_PROFIL_APPLIQUE"] = "1"
     sys.stderr.write("[profil] %s ouvre sa mémoire : %s\n" % (slug, env["MNEMOPTRA_RACINE"]))
@@ -2045,8 +2053,7 @@ class Mnemoptra(BaseHTTPRequestHandler):
 
     def _profil_quitter(self):
         """Ferme la session : le processus repart sans profil, donc sur la connexion."""
-        env = dict(os.environ)
-        env["MNEMOPTRA_PROFIL"] = ""
+        env = _env_sans_profil()
         env["MNEMOPTRA_PROFIL_APPLIQUE"] = "1"
         sys.stderr.write("PROFIL ferme\n")
         _relancer(env, delai=0.4)

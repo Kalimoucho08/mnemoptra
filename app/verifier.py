@@ -1487,6 +1487,16 @@ def test_nettoyage():
         shutil.rmtree(dossier, ignore_errors=True)
 
 
+def lu_du_processus(processus):
+    """L'environnement d'un processus, lu dans /proc ; None là où /proc n'existe pas."""
+    chemin = "/proc/%d/environ" % processus.pid
+    try:
+        with open(chemin, "rb") as f:
+            return f.read().decode("utf-8", "replace").replace("\x00", "\n")
+    except OSError:
+        return None
+
+
 def test_connexion():
     """La porte : sans profil ouvert, il n'y a rien à servir.
 
@@ -1570,6 +1580,30 @@ def test_connexion():
         verifier("la page du miroir est de retour",
                  code == 200 and 'id="reponse"' in page and "Qui parle" not in page,
                  page[:80])
+
+        # La sortie : fermer la session rend la porte et rend la main. C'est le geste qui
+        # compte quand plusieurs personnes partagent la machine — et il ne vaut que si le
+        # serveur repart sans les chemins du profil qu'on quitte.
+        code, corps = statut(base + "/api/profil/quitter", json.dumps({}).encode())
+        verifier("fermer la session est accepté", code == 200, corps[:80])
+        porte = ""
+        for _ in range(120):        # le serveur repart 0,4 s après avoir répondu
+            try:
+                code, page = statut(base + "/")
+                if "Qui parle" in page:
+                    porte = page
+                    break
+            except (urllib.error.URLError, ConnectionError, OSError):
+                pass
+            time.sleep(0.2)
+        verifier("la porte est de retour", bool(porte), porte[:80])
+        code, corps = statut(base + "/api/etat")
+        verifier("et l'API est refermée", code == 401, str(code))
+        garde = lu_du_processus(processus)
+        if garde is not None:      # /proc n'existe pas partout, et ce contrôle n'y tient pas
+            verifier("le serveur ne garde pas les chemins du profil quitté",
+                     "MNEMOPTRA_RACINE=" not in garde,
+                     [l for l in garde.splitlines() if l.startswith("MNEMOPTRA_RACINE")])
     finally:
         processus.terminate()
         try:
