@@ -118,7 +118,18 @@ même mémoire : on change alors de rôle et de voix en gardant les faits.
 - les prompts système peuvent être partagés : la banque garde des textes nommés, et corriger
   « Amerigolo » corrige tous les profils qui le désignent ;
 - au premier démarrage, un profil de départ est créé et reprend la mémoire déjà là — aucun
-  fichier n'est déplacé.
+  fichier n'est déplacé ; devant une mémoire qui vit déjà dans le dossier du programme (une
+  instance privée, par exemple), il ne crée rien et le dit, plutôt que de basculer la racine ;
+- **dix rôles de compagnons** sont livrés — le confident, l'archiviste, la grande sœur, le vieux
+  sage, la muse, le coach, l'ami taquin, la gardienne, l'explorateur, le poète. Ils entrent dans
+  la banque au premier démarrage : on choisit un rôle, on lui donne un prénom, et c'est un
+  compagnon. Une copie retouchée n'est jamais écrasée ;
+- devant chaque voix, un bouton **Écouter** fait entendre un échantillon — la voix se choisit à
+  l'oreille, pas sur un nom.
+
+La mémoire d'un profil **ne peut pas vivre dans le dossier du programme** : elle est à la
+personne, donc ailleurs — ce qui est dans le dépôt part chez tout le monde au prochain envoi. Le
+programme le refuse et le dit.
 
 Le mot de passe **ne chiffre rien** : c'est un verrou de porte, pas une serrure, et les dossiers
 restent lisibles sur le disque. S'il est oublié, la sortie de secours est une commande :

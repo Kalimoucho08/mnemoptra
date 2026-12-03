@@ -72,6 +72,8 @@
     border-radius: 8px; font: inherit; font-size: 13.5px; background: #fffefb;
     color: var(--encre); }
   .champ.large { flex: 1 1 100%; }
+  .voix-ligne { display: flex; gap: 6px; align-items: center; }
+  .voix-ligne select { flex: 1 1 auto; }
   .ligne-profil { display: flex; align-items: baseline; gap: 10px; padding: 8px 0;
     border-bottom: 1px solid #f1e8da; flex-wrap: wrap; }
   .ligne-profil .nom-profil { font-weight: 600; font-size: 13.5px; }
@@ -102,7 +104,13 @@
       <label class="champ"><span>Prénom</span><input id="p-nom" type="text" autocomplete="off"></label>
       <label class="champ"><span>Genre</span><select id="p-genre"></select></label>
       <label class="champ"><span>Moteur de voix</span><select id="p-moteur"></select></label>
-      <label class="champ"><span>Voix</span><select id="p-voix"></select></label>
+      <label class="champ"><span>Voix</span>
+        <span class="voix-ligne">
+          <select id="p-voix"></select>
+          <button id="p-ecouter" class="petit" type="button"
+                  title="entendre un échantillon de cette voix">Écouter</button>
+        </span>
+      </label>
       <label class="champ large"><span>Prompt système</span><select id="p-prompt"></select></label>
     </div>
     <div class="gestes">
@@ -130,6 +138,8 @@
         <label class="champ"><span>Prénom du nouveau profil</span>
           <input id="n-nom" type="text" autocomplete="off"></label>
         <label class="champ"><span>Genre</span><select id="n-genre"></select></label>
+        <label class="champ large"><span>Rôle de compagnon</span>
+          <select id="n-role"></select></label>
         <label class="champ"><span>Prompt</span><select id="n-prompt"></select></label>
         <label class="champ"><span>Mot de passe (facultatif)</span>
           <input id="n-motdepasse" type="password" autocomplete="new-password"></label>
@@ -498,6 +508,32 @@
     if (liste.value !== valeur && entrees.length) { liste.value = entrees[0][0]; }
   }
 
+  // Un rôle, c'est un texte et une manière d'être : le choisir règle le prompt et le
+  // genre, et il ne reste qu'à donner un prénom. Les rôles dont le texte a été retiré de
+  // la banque ne sont pas proposés — sinon le profil naîtrait sans consignes.
+  function chargerRoles() {
+    fetch("/api/roles", { cache: "no-store" }).then(function (r) { return r.json(); })
+      .then(function (d) {
+        var liste = $("n-role");
+        if (!liste) { return; }
+        var dans = {};
+        (banque || []).forEach(function (p) { dans[p.slug] = true; });
+        liste.innerHTML = "";
+        var vide = document.createElement("option");
+        vide.value = "";
+        vide.textContent = "— choisir un rôle (facultatif) —";
+        liste.appendChild(vide);
+        (d.roles || []).forEach(function (role) {
+          if (!dans[role.cle]) { return; }
+          var option = document.createElement("option");
+          option.value = role.cle;
+          option.textContent = role.titre + " — " + role.resume;
+          option.dataset.genre = role.genre;
+          liste.appendChild(option);
+        });
+      }).catch(function () {});
+  }
+
   function choixPrompts() {
     return [["socle", "Le socle du code"]].concat(banque.map(function (p) {
       var qui = (p.profils || []).length ? " — " + p.profils.join(", ") : "";
@@ -525,6 +561,41 @@
       });
     }
     essayer();
+  }
+
+  // Entendre une voix avant de la choisir : le serveur la fabrique une fois, la garde,
+  // et remet le réglage du profil comme il était — écouter ne choisit pas.
+  function ecouterVoix() {
+    var bouton = $("p-ecouter");
+    var liste = $("p-voix");
+    var message = $("p-message");
+    if (!bouton || !liste || !liste.value) { return; }
+    var avant = bouton.textContent;
+    bouton.disabled = true;
+    bouton.textContent = "la voix se charge…";
+    if (message) { message.textContent = ""; }
+    fetch("/api/essai-voix?voix=" + encodeURIComponent(liste.value), { cache: "no-store" })
+      .then(function (r) {
+        if (!r.ok) {
+          return r.json().then(function (d) { throw new Error(d.erreur || "voix indisponible"); });
+        }
+        return r.blob();
+      })
+      .then(function (bloc) {
+        var audio = new Audio(URL.createObjectURL(bloc));
+        audio.onended = function () { URL.revokeObjectURL(audio.src); };
+        audio.play();
+      })
+      .catch(function (e) {
+        if (message) {
+          message.className = "message erreur";
+          message.textContent = e.message;
+        }
+      })
+      .then(function () {
+        bouton.disabled = false;
+        bouton.textContent = avant;
+      });
   }
 
   function chargerVoix() {
@@ -672,6 +743,7 @@
           dessinerAutres(d.profils || []);
           remplir("n-genre", GENRES, "n");
           remplir("n-prompt", choixPrompts(), "socle");
+          chargerRoles();
         }
         dessinerBanque();
         chargerVoix();
@@ -762,6 +834,18 @@
   }
 
   $("p-enregistrer").addEventListener("click", enregistrerProfil);
+  $("p-ecouter").addEventListener("click", ecouterVoix);
+  $("n-role").addEventListener("change", function () {
+    var liste = $("n-role");
+    var option = liste.options[liste.selectedIndex];
+    if (!liste.value || !option) { return; }
+    $("n-prompt").value = liste.value;
+    if (option.dataset.genre) { $("n-genre").value = option.dataset.genre; }
+    if (!$("n-nom").value) {
+      $("n-nom").placeholder = option.textContent.split(" — ")[0];
+      $("n-nom").focus();
+    }
+  });
   $("p-poser").addEventListener("click", function () { verrou($("p-motdepasse").value); });
   $("p-oter").addEventListener("click", function () {
     if (!confirm("Retirer le mot de passe de ce profil ?")) { return; }

@@ -24,6 +24,7 @@ sys.path.insert(0, RACINE_APP)
 
 import archive
 import banque
+import compagnons
 import cles
 import contradictions
 import detresse
@@ -693,6 +694,10 @@ class Mnemoptra(BaseHTTPRequestHandler):
                 return self._profil_etat()
             if chemin == "/api/banque":
                 return self._banque_etat()
+            if chemin == "/api/roles":
+                return self._json(200, {"roles": compagnons.lister()})
+            if chemin == "/api/essai-voix":
+                return self._essai_voix(parametres)
             if chemin == "/connexion":
                 # Déjà ouvert : la page sert à changer de profil, pas à en ouvrir un second.
                 return self._statique("/connexion.html")
@@ -1479,6 +1484,59 @@ class Mnemoptra(BaseHTTPRequestHandler):
             return self._json(400, {"erreur": str(erreur)})
         bilan.update(effacement.etat())
         return self._json(200, bilan)
+
+    # Ce que l'échantillon dit : une phrase courte, qui ne dépend d'aucune mémoire.
+    ESSAI_VOIX = ("Bonjour. Voilà ma voix. Elle lira tes souvenirs à voix haute, "
+                  "si tu le souhaites.")
+
+    def _essai_voix(self, parametres):
+        """Fait entendre une voix sans la garder : l'essai est rendu une fois, puis rangé.
+
+        Choisir une voix à l'aveugle, c'est choisir un prénom sans visage. L'échantillon
+        se fabrique avec la voix demandée, part au navigateur, et le réglage du profil
+        revient à sa valeur d'avant dans tous les cas — même si la synthèse échoue.
+        Le fichier est ensuite gardé sous le dossier du profil : réécouter ne coûte plus
+        ni chargement de modèle ni seconde de calcul.
+        """
+        demande = (parametres.get("voix") or [""])[0].strip()
+        fichier = reglages.fichier_de(demande)
+        if not fichier and demande in reglages.FICHIERS:
+            fichier = demande
+        if not fichier:
+            return self._json(404, {"erreur": "voix inconnue : a, b, c ou d"})
+        cle = next((v["cle"] for v in reglages.VOIXES if v["fichier"] == fichier), "x")
+        dossier = os.path.join(os.path.dirname(str(reglages.CHEMIN)), "voix-essais")
+        garde = os.path.join(dossier, "%s-%s.wav" % (parler.MOTEUR, cle))
+        try:
+            with open(garde, "rb") as flux:
+                return self._envoyer(200, flux.read(), "audio/wav")
+        except OSError:
+            pass
+        ancienne = reglages.voix()
+        essayee = False
+        try:
+            if ancienne != fichier:
+                reglages.ecrire("voix", fichier)
+                parler.changer_voix()
+                essayee = True
+            audio = parler.instance().synthetiser(self.ESSAI_VOIX)
+        except Exception as erreur:
+            _signaler("voix", erreur)
+            return self._json(503, {"erreur": "la voix n'est pas disponible ici : %s"
+                                    % str(erreur)[:160]})
+        finally:
+            if essayee:
+                reglages.ecrire("voix", ancienne)
+                parler.changer_voix()
+        try:
+            os.makedirs(dossier, exist_ok=True)
+            temporaire = garde + ".part"
+            with open(temporaire, "wb") as flux:
+                flux.write(audio)
+            os.replace(temporaire, garde)
+        except OSError as erreur:
+            _signaler("voix", erreur)      # l'essai a marché : il part quand même
+        return self._envoyer(200, audio, "audio/wav")
 
     def _voix_choisir(self):
         """Pose la voix choisie : elle prend effet au prochain mot dit."""
@@ -2410,6 +2468,13 @@ def main():
     # Le profil de départ existe dès le premier démarrage : la page de connexion a
     # toujours au moins quelqu'un à proposer, et il reprend la mémoire déjà là.
     profils.amorcer()
+    # Les rôles de compagnons arrivent dans la banque au premier démarrage. Sans profil,
+    # on ne touche à rien : une instance qui vit dans sa propre mémoire (Miroir) n'a pas
+    # demandé de banque de prompts.
+    if profils.lister():
+        posees = compagnons.installer()
+        if posees:
+            sys.stderr.write("[rôles] %d rôle(s) posé(s) dans la banque\n" % len(posees))
     if _appliquer_profil():
         return
     analyseur = argparse.ArgumentParser(description="Mnemoptra — serveur local")

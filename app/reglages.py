@@ -62,6 +62,22 @@ def voix():
     return choisie if choisie in FICHIERS else VOIX_DEFAUT
 
 
+def fichier_de(cle):
+    """Le fichier de voix qui porte cette clé (a, b, c, d), ou "" si elle est inconnue."""
+    for voix_possible in VOIXES:
+        if voix_possible["cle"] == (cle or "").strip():
+            return voix_possible["fichier"]
+    return ""
+
+
+def nom_de(fichier):
+    """Le nom lisible d'un fichier de voix (« B · médium »), ou "" s'il est inconnu."""
+    for voix_possible in VOIXES:
+        if voix_possible["fichier"] == fichier:
+            return voix_possible["nom"]
+    return ""
+
+
 def ecrire_voix(fichier):
     """Pose la voix ; refuse un nom qui n'est pas dans la liste."""
     if fichier not in FICHIERS:

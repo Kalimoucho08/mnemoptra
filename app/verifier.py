@@ -36,6 +36,8 @@ os.environ["MNEMOPTRA_DOSSIER_PROFILS"] = os.path.join(BAC_PROFILS, "profils")
 os.environ["MNEMOPTRA_PROMPTS"] = os.path.join(BAC_PROFILS, "prompts")
 import banque  # noqa: E402
 import catalogue  # noqa: E402
+import compagnons  # noqa: E402
+import parler  # noqa: E402
 import profils  # noqa: E402
 import recherche  # noqa: E402
 
@@ -1497,6 +1499,40 @@ def lu_du_processus(processus):
         return None
 
 
+def test_compagnons():
+    """Les rôles livrés : un vrai texte chacun, ils entrent dans la banque, et la copie
+    retouchée est celle qui reste.
+
+    Ce que ces contrôles attrapent : un rôle trop court pour être autre chose qu'une
+    consigne, un rôle qui n'arrive pas dans la banque (le compagnon naîtrait sans
+    consignes), et une mise à jour qui écraserait le texte que la personne a corrigé.
+    """
+    print("\n-- les rôles de compagnons --")
+    roles = compagnons.lister()
+    verifier("dix rôles sont livrés", len(roles) == 10, str(len(roles)))
+    textes = {role["cle"]: compagnons.lire(role["cle"])["prompt"] for role in roles}
+    verifier("chaque rôle a un texte au-dessus du plancher de la banque",
+             all(len(texte) >= banque.PLANCHER for texte in textes.values()),
+             str(min(len(texte) for texte in textes.values())))
+    verifier("les titres sont distincts", len({role["titre"] for role in roles}) == len(roles))
+    verifier("un rôle inconnu ne rend rien", compagnons.lire("personne") == {})
+    deja = [role["cle"] for role in roles if banque.existe(role["cle"])]
+    verifier("la banque du bac ne les porte pas encore", not deja, str(deja))
+
+    posees = compagnons.installer()
+    verifier("les dix rôles entrent dans la banque", len(posees) == 10, str(posees))
+    verifier("et leur texte y est bien écrit",
+             all(banque.existe(role["cle"]) for role in roles))
+    verifier("installer deux fois ne réécrit rien", compagnons.installer() == [])
+
+    ok, message = banque.ecrire("coach", "le texte que j'ai retouché, et qui doit rester "
+                               "tel quel — " + "x" * 900)
+    verifier("le texte retouché s'écrit", ok, message)
+    compagnons.installer()
+    verifier("une copie retouchée n'est jamais écrasée",
+             banque.lire("coach").startswith("le texte que j'ai retouché"))
+
+
 def test_porte():
     """La porte n'existe que s'il y a des profils — et elle ne bascule jamais une mémoire.
 
@@ -1648,6 +1684,29 @@ def test_connexion():
         verifier("la page du miroir est de retour",
                  code == 200 and 'id="reponse"' in page and "Qui parle" not in page,
                  page[:80])
+
+        # Les échantillons de voix : une voix inconnue est refusée, un moteur absent est dit
+        # en clair, et un échantillon déjà rendu ne repasse pas par le calcul.
+        code, corps = statut(base + "/api/essai-voix?voix=zzz")
+        verifier("une voix inconnue est refusée",
+                 code == 404 and "voix inconnue" in corps, corps[:80])
+        code, corps = statut(base + "/api/roles")
+        verifier("l'administration reçoit les rôles livrés",
+                 code == 200 and len(json.loads(corps).get("roles") or []) == 10, corps[:100])
+        code, corps = statut(base + "/api/essai-voix?voix=b")
+        verifier("sans moteur de voix, l'essai le dit au lieu de mentir",
+                 code == 503 and "voix" in corps, corps[:120])
+        dossier_essais = os.path.join(donnees, "voix-essais")
+        os.makedirs(dossier_essais, exist_ok=True)
+        chemin_essai = os.path.join(dossier_essais, "%s-b.wav" % parler.MOTEUR)
+        with open(chemin_essai, "wb") as flux:
+            flux.write(b"RIFF-essai")
+        try:
+            code, corps = statut(base + "/api/essai-voix?voix=b")
+            verifier("un échantillon déjà rendu est servi tel quel",
+                     code == 200 and corps == "RIFF-essai", corps[:60])
+        finally:
+            os.unlink(chemin_essai)
 
         # La sortie : fermer la session rend la porte et rend la main. C'est le geste qui
         # compte quand plusieurs personnes partagent la machine — et il ne vaut que si le
@@ -3510,6 +3569,7 @@ if __name__ == "__main__":
     test_silence_ne_ferme_pas()
     test_profils()
     test_banque()
+    test_compagnons()
     test_porte()
     test_connexion()
     test_serveur()
