@@ -23,6 +23,7 @@ RACINE_APP = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, RACINE_APP)
 
 import archive
+import banque
 import cles
 import contradictions
 import detresse
@@ -44,6 +45,7 @@ import notation
 import ollama
 import parler
 import profil
+import profils
 import prompt
 import catalogue
 import vote
@@ -71,6 +73,60 @@ TYPES = {
     ".ico": "image/x-icon",
 }
 CORPS_MAX = 64 * 1024
+
+# -- les profils ----------------------------------------------------------
+# Les modules lisent leur racine À L'IMPORT (RACINE ci-dessus, fil.DOSSIER,
+# prompt.CHEMIN, reglages.CHEMIN…) : changer de profil n'est donc pas un réglage, c'est
+# un nouveau départ du processus. Le serveur se remplace lui-même — même pid, même
+# port — après avoir laissé la réponse de connexion partir. Personne ne relance rien
+# à la main, et le lanceur ne voit pas passer la bascule.
+PROFILS_CLES = ("MNEMOPTRA_PROFIL", "MNEMOPTRA_RACINE", "MNEMOPTRA_DONNEES",
+                "MNEMOPTRA_REGLAGES", "MNEMOPTRA_MOTEUR_VOIX", "MNEMOPTRA_PROMPT",
+                "MNEMOPTRA_PERSONNAGE")
+
+
+def _relancer(env, delai=0.0):
+    """Remplace ce processus par le même, avec un autre environnement.
+
+    Le délai laisse la réponse HTTP partir : une page qui apprend « on ouvre » doit
+    recevoir son 200 avant que le serveur ne meure. Un échec ne coupe pas la session
+    en cours — il la laisse telle quelle et le dit sur la sortie d'erreur.
+    """
+    def _partir():
+        try:
+            sys.stdout.flush()
+            sys.stderr.flush()
+            os.execve(sys.executable, [sys.executable] + list(sys.argv), env)
+        except OSError as erreur:
+            sys.stderr.write("[profil] relance impossible : %s\n" % erreur)
+
+    if delai:
+        threading.Timer(delai, _partir).start()
+    else:
+        _partir()
+
+
+def _appliquer_profil():
+    """Pose les chemins du profil désigné, puis se relance pour qu'ils soient lus.
+
+    Rend True si l'on s'est relancé (l'appel ne revient alors pas). Sans profil, ou
+    avec un profil inconnu, on laisse la page de connexion faire son travail.
+    """
+    slug = (os.environ.get("MNEMOPTRA_PROFIL") or "").strip()
+    if not slug or os.environ.get("MNEMOPTRA_PROFIL_APPLIQUE"):
+        return False
+    env = profils.environnement(slug)
+    if not env:
+        sys.stderr.write("[profil] %s est inconnu : page de connexion\n" % slug)
+        return False
+    # Les clés d'un profil précédent ne doivent pas survivre : un prompt de banque
+    # d'avant, sans cette coupe, resterait en vigueur chez le suivant.
+    nouveau = {cle: valeur for cle, valeur in os.environ.items() if cle not in PROFILS_CLES}
+    nouveau.update(env)
+    nouveau["MNEMOPTRA_PROFIL_APPLIQUE"] = "1"
+    sys.stderr.write("[profil] %s ouvre sa mémoire : %s\n" % (slug, env["MNEMOPTRA_RACINE"]))
+    _relancer(nouveau)
+    return True
 
 # Combien d'extraits la recherche en donne à la rédaction. Cinq laissait
 # dehors des faits pourtant écrits, souvent au sixième ou septième rang. Huit
@@ -603,7 +659,25 @@ class Mnemoptra(BaseHTTPRequestHandler):
         url = urlparse(self.path)
         chemin = url.path
         parametres = parse_qs(url.query)
+        # Sans profil ouvert, il n'y a rien à servir. La page de connexion est la seule
+        # porte, et elle n'a besoin que de la liste des prénoms. Une API répond 401 :
+        # une page qui reçoit du HTML à la place d'un JSON échoue en silence.
+        if not profils.courant():
+            if chemin in ("/connexion", "/"):
+                return self._statique("/connexion.html")
+            if chemin == "/api/profils":
+                return self._json(200, {"profils": profils.publics()})
+            if chemin.startswith("/api/"):
+                return self._json(401, {"ferme": True})
+            return self._statique("/connexion.html")
         try:
+            if chemin == "/api/profil":
+                return self._profil_etat()
+            if chemin == "/api/banque":
+                return self._banque_etat()
+            if chemin == "/connexion":
+                # Déjà ouvert : la page sert à changer de profil, pas à en ouvrir un second.
+                return self._statique("/connexion.html")
             if chemin == "/api/etat":
                 return self._etat()
             if chemin == "/api/modeles":
@@ -824,6 +898,24 @@ class Mnemoptra(BaseHTTPRequestHandler):
     def _router_post(self):
         if not self._hote_ok() or not self._origine_ok():
             return self._refus()
+        if not profils.courant():
+            if urlparse(self.path).path == "/api/connexion":
+                return self._connexion()
+            return self._json(401, {"ferme": True})
+        if urlparse(self.path).path == "/api/profil/quitter":
+            return self._profil_quitter()
+        if urlparse(self.path).path == "/api/profil/ouvrir":
+            return self._profil_ouvrir()
+        if urlparse(self.path).path == "/api/profil/modifier":
+            return self._profil_modifier()
+        if urlparse(self.path).path == "/api/profil/creer":
+            return self._profil_creer()
+        if urlparse(self.path).path == "/api/profil/supprimer":
+            return self._profil_supprimer()
+        if urlparse(self.path).path == "/api/profil/mot-de-passe":
+            return self._profil_mot_de_passe()
+        if urlparse(self.path).path == "/api/banque":
+            return self._banque_ecrire()
         if urlparse(self.path).path == "/api/sauvegarde":
             return self._sauvegarde()
         if urlparse(self.path).path == "/api/fin":
@@ -1155,6 +1247,13 @@ class Mnemoptra(BaseHTTPRequestHandler):
         texte = demande.get("texte")
         if not isinstance(texte, str):
             return self._json(400, {"erreur": "texte manquant"})
+        # Un prompt de la banque sert à plusieurs profils : seul le superadmin le
+        # corrige. Un profil ordinaire corrige sa copie locale, pas celle des autres.
+        ouvert = profils.lire(profils.courant())
+        banque_de_prompt = (ouvert.get("prompt") or profils.SOCLE) != profils.SOCLE
+        if banque_de_prompt and not ouvert.get("superadmin"):
+            return self._json(403, {"erreur": "ce prompt vient de la banque et sert à "
+                                              "d'autres profils : seul le superadmin le corrige"})
         ok, message = prompt.ecrire(texte)
         if not ok:
             return self._json(400, {"erreur": message})
@@ -1191,6 +1290,12 @@ class Mnemoptra(BaseHTTPRequestHandler):
 
     def _prompt_defaut(self):
         """Revenir au prompt d'origine : on efface la copie, le socle du code reprend."""
+        # Si le prompt vient de la banque, l'effacer effacerait le texte des autres
+        # profils qui le désignent. On refuse, et on dit le geste qui va bien.
+        ouvert = profils.lire(profils.courant())
+        if (ouvert.get("prompt") or profils.SOCLE) != profils.SOCLE:
+            return self._json(400, {"erreur": "ce prompt vient de la banque : choisissez "
+                                              "« socle » dans le profil plutôt que de l'effacer"})
         effacee = prompt.revenir()
         sys.stderr.write("PROMPT revenu au defaut (copie effacee : %s)\n" % effacee)
         return self._json(200, {"ok": True, "copie_effacee": effacee,
@@ -1904,6 +2009,186 @@ class Mnemoptra(BaseHTTPRequestHandler):
         return self._json(200, resultat)
 
 
+    # -- les profils ---------------------------------------------------
+    def _profil_etat(self):
+        """Ce que la page d'administration doit savoir du profil ouvert."""
+        slug = profils.courant()
+        ouvert = profils.lire(slug)
+        ouvert["slug"] = slug
+        superadmin = bool(ouvert.get("superadmin"))
+        return self._json(200, {
+            "profil": ouvert,
+            "superadmin": superadmin,
+            # La liste des autres profils ne sort que pour un superadmin : un profil
+            # ordinaire n'a aucune raison d'apprendre qui existe sur le poste.
+            "profils": profils.lister() if superadmin else [],
+            "banque": banque.lister(),
+        })
+
+    def _banque_etat(self):
+        return self._json(200, {"prompts": banque.lister()})
+
+    def _connexion(self):
+        """Ouvre un profil : le serveur repart avec ses chemins, la page se recharge."""
+        demande = self._corps_court() or {}
+        slug = demande.get("slug") or ""
+        ok, message = profils.connexion(slug, demande.get("mot_de_passe") or "")
+        if not ok:
+            sys.stderr.write("CONNEXION refusee : %s\n" % (slug or "?"))
+            return self._json(401, {"erreur": message})
+        env = dict(os.environ)
+        env["MNEMOPTRA_PROFIL"] = slug
+        env.pop("MNEMOPTRA_PROFIL_APPLIQUE", None)
+        sys.stderr.write("CONNEXION : %s\n" % slug)
+        _relancer(env, delai=0.4)
+        return self._json(200, {"ok": True, "relance": True})
+
+    def _profil_quitter(self):
+        """Ferme la session : le processus repart sans profil, donc sur la connexion."""
+        env = dict(os.environ)
+        env["MNEMOPTRA_PROFIL"] = ""
+        env["MNEMOPTRA_PROFIL_APPLIQUE"] = "1"
+        sys.stderr.write("PROFIL ferme\n")
+        _relancer(env, delai=0.4)
+        return self._json(200, {"ok": True, "relance": True})
+
+    def _profil_ouvrir(self):
+        """Un superadmin entre dans un profil sans son mot de passe : c'est sa raison d'être."""
+        ici = profils.lire(profils.courant())
+        demande = self._corps_court() or {}
+        slug = demande.get("slug") or ""
+        if not ici.get("superadmin"):
+            return self._json(403, {"erreur": "seul un superadmin ouvre les autres profils"})
+        if not profils.existe(slug):
+            return self._json(404, {"erreur": "profil inconnu"})
+        env = dict(os.environ)
+        env["MNEMOPTRA_PROFIL"] = slug
+        env.pop("MNEMOPTRA_PROFIL_APPLIQUE", None)
+        sys.stderr.write("PROFIL ouvert par le superadmin : %s\n" % slug)
+        _relancer(env, delai=0.4)
+        return self._json(200, {"ok": True, "relance": True})
+
+    def _profil_modifier(self):
+        """Change le prénom, le genre, la voix, le prompt d'un profil."""
+        ici = profils.lire(profils.courant())
+        demande = self._corps_court() or {}
+        slug = demande.get("slug") or profils.courant()
+        if slug != profils.courant() and not ici.get("superadmin"):
+            return self._json(403, {"erreur": "seul un superadmin modifie les autres profils"})
+        champs = {cle: demande[cle] for cle in ("nom", "genre", "moteur", "prompt")
+                  if cle in demande}
+        if "superadmin" in demande:
+            if not ici.get("superadmin"):
+                return self._json(403, {"erreur": "seul un superadmin nomme les superadmins"})
+            champs["superadmin"] = bool(demande["superadmin"])
+        if not champs:
+            return self._json(400, {"erreur": "rien à changer"})
+        if champs.get("prompt") not in (None, profils.SOCLE) and not banque.existe(champs["prompt"]):
+            return self._json(400, {"erreur": "ce prompt n'est pas dans la banque"})
+        ok, message = profils.modifier(slug, **champs)
+        if not ok:
+            return self._json(400, {"erreur": message})
+        # Le prénom, le genre, la voix et le prompt vivent dans l'environnement du
+        # processus : on se relance pour qu'ils prennent effet tout de suite.
+        nouveau = profils.slugifier(champs.get("nom") or "") or slug
+        nouveau = nouveau if profils.existe(nouveau) else slug
+        env = dict(os.environ)
+        env["MNEMOPTRA_PROFIL"] = nouveau
+        env.pop("MNEMOPTRA_PROFIL_APPLIQUE", None)
+        sys.stderr.write("PROFIL enregistre : %s\n" % nouveau)
+        _relancer(env, delai=0.5)
+        return self._json(200, {"ok": True, "message": message, "relance": True})
+
+    def _profil_creer(self):
+        """Un nouveau profil : son prénom, son prompt, sa voix, sa mémoire."""
+        ici = profils.lire(profils.courant())
+        if not ici.get("superadmin"):
+            return self._json(403, {"erreur": "seul un superadmin crée des profils"})
+        demande = self._corps_court() or {}
+        prompt = demande.get("prompt") or profils.SOCLE
+        if prompt != profils.SOCLE and not banque.existe(prompt):
+            return self._json(400, {"erreur": "ce prompt n'est pas dans la banque"})
+        ok, message, slug = profils.creer(
+            (demande.get("nom") or "").strip(),
+            genre=demande.get("genre") or "n",
+            superadmin=bool(demande.get("superadmin")),
+            mot_de_passe=demande.get("mot_de_passe") or "",
+            prompt=prompt,
+            moteur=demande.get("moteur") or profils.MOTEUR_DEFAUT)
+        if not ok:
+            return self._json(400, {"erreur": message})
+        sys.stderr.write("PROFIL cree : %s\n" % slug)
+        return self._json(200, {"ok": True, "slug": slug, "message": message})
+
+    def _profil_supprimer(self):
+        """Retire un profil du registre ; sa mémoire reste sur le disque."""
+        ici = profils.lire(profils.courant())
+        if not ici.get("superadmin"):
+            return self._json(403, {"erreur": "seul un superadmin supprime un profil"})
+        demande = self._corps_court() or {}
+        if demande.get("oui") is not True:
+            return self._json(400, {"erreur": "il faut confirmer"})
+        slug = demande.get("slug") or ""
+        ok, message, memoire = profils.supprimer(slug)
+        if not ok:
+            return self._json(400, {"erreur": message})
+        sys.stderr.write("PROFIL supprime : %s\n" % slug)
+        if slug == profils.courant():
+            env = dict(os.environ)
+            env["MNEMOPTRA_PROFIL"] = ""
+            env["MNEMOPTRA_PROFIL_APPLIQUE"] = "1"
+            _relancer(env, delai=0.5)
+            return self._json(200, {"ok": True, "message": message, "memoire": memoire,
+                                    "relance": True})
+        return self._json(200, {"ok": True, "message": message, "memoire": memoire})
+
+    def _profil_mot_de_passe(self):
+        """Pose ou retire le verrou d'un profil. Le mot de passe n'est jamais renvoyé."""
+        ici = profils.lire(profils.courant())
+        demande = self._corps_court() or {}
+        slug = demande.get("slug") or profils.courant()
+        if slug != profils.courant() and not ici.get("superadmin"):
+            return self._json(403, {"erreur": "seul un superadmin change les autres verrous"})
+        mot_de_passe = demande.get("mot_de_passe") or ""
+        if mot_de_passe:
+            ok, message = profils.definir_mot_de_passe(slug, mot_de_passe)
+        else:
+            ok, message = profils.oter_mot_de_passe(slug)
+        sys.stderr.write("PROFIL verrou : %s (%s)\n" % (slug, "pose" if mot_de_passe else "retire"))
+        return self._json(200 if ok else 400, {"ok": ok, "message": message})
+
+    def _banque_ecrire(self):
+        """La banque de prompts : créer, écrire, copier, supprimer."""
+        ici = profils.lire(profils.courant())
+        if not ici.get("superadmin"):
+            return self._json(403, {"erreur": "la banque est tenue par le superadmin"})
+        demande = self._corps_court(limite=120 * 1024) or {}
+        action = demande.get("action") or ""
+        if action == "depuis-socle":
+            nom = (demande.get("nom") or "").strip()
+            slug = banque.slugifier(nom)
+            if not slug:
+                return self._json(400, {"erreur": "il faut un nom"})
+            if banque.existe(slug):
+                return self._json(400, {"erreur": "ce nom est déjà pris"})
+            ok, message = banque.ecrire(slug, redaction.CONSIGNES)
+        elif action == "copier":
+            ok, message, slug = banque.copier(demande.get("depuis") or "",
+                                             demande.get("nom") or "")
+        elif action in ("ecrire", "creer"):
+            slug = demande.get("slug") or banque.slugifier(demande.get("nom") or "")
+            ok, message = banque.ecrire(slug, demande.get("texte") or "")
+        elif action == "supprimer":
+            slug = demande.get("slug") or ""
+            ok, message = banque.supprimer(slug)
+        else:
+            return self._json(400, {"erreur": "action inconnue"})
+        if not ok:
+            return self._json(400, {"erreur": message})
+        sys.stderr.write("BANQUE %s : %s\n" % (action, slug))
+        return self._json(200, {"ok": True, "message": message, "slug": slug,
+                                "prompts": banque.lister()})
+
 def _signaler(ou, erreur):
     """Une panne se dit au journal et laisse une trace datée."""
     nom = type(erreur).__name__
@@ -2105,6 +2390,11 @@ def _ranger_la_nuit(motif="démarrage", jour=None):
 
 
 def main():
+    # Le profil de départ existe dès le premier démarrage : la page de connexion a
+    # toujours au moins quelqu'un à proposer, et il reprend la mémoire déjà là.
+    profils.amorcer()
+    if _appliquer_profil():
+        return
     analyseur = argparse.ArgumentParser(description="Mnemoptra — serveur local")
     analyseur.add_argument("--port", type=int,
                            default=int(os.environ.get("MNEMOPTRA_PORT", "8812")))

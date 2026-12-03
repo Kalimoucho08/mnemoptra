@@ -65,6 +65,18 @@
   .etat-cle.absente { color: var(--alerte); }
   .ligne-cle input { flex: 1 1 200px; padding: 7px 9px; border: 1px solid #d8c9b0;
     border-radius: 8px; font: inherit; }
+  .grille { display: flex; flex-wrap: wrap; gap: 12px; margin: 4px 0 8px; }
+  .champ { display: flex; flex-direction: column; gap: 5px; flex: 1 1 180px;
+    font-size: 12.5px; color: var(--doux); }
+  .champ input, .champ select { padding: 8px 10px; border: 1px solid #d8c9b0;
+    border-radius: 8px; font: inherit; font-size: 13.5px; background: #fffefb;
+    color: var(--encre); }
+  .champ.large { flex: 1 1 100%; }
+  .ligne-profil { display: flex; align-items: baseline; gap: 10px; padding: 8px 0;
+    border-bottom: 1px solid #f1e8da; flex-wrap: wrap; }
+  .ligne-profil .nom-profil { font-weight: 600; font-size: 13.5px; }
+  .ligne-profil .role-profil { color: var(--doux); font-size: 12.5px; }
+  .ligne-profil .pousse { margin-left: auto; display: flex; gap: 6px; }
 </style>
 </head>
 <body>
@@ -75,10 +87,78 @@
     <a href="/miroir">Le miroir</a>
     <a href="/fil">Le fil</a>
     <a href="/memoire">Sa mémoire</a>
+    <a href="/connexion">Les profils</a>
     <a href="/admin" class="actif">Administration</a>
   </nav>
 </header>
 <main>
+  <h2>Les profils</h2>
+  <div class="bloc">
+    <div class="titre" id="profil-titre">Le profil ouvert</div>
+    <p class="aide">Un profil, c'est un prénom, un genre, une voix, un prompt et une <b>mémoire
+      désignée</b>. Deux profils peuvent désigner la même mémoire : on change alors de rôle et de
+      voix en gardant les faits, sans rien recopier.</p>
+    <div class="grille">
+      <label class="champ"><span>Prénom</span><input id="p-nom" type="text" autocomplete="off"></label>
+      <label class="champ"><span>Genre</span><select id="p-genre"></select></label>
+      <label class="champ"><span>Moteur de voix</span><select id="p-moteur"></select></label>
+      <label class="champ"><span>Voix</span><select id="p-voix"></select></label>
+      <label class="champ large"><span>Prompt système</span><select id="p-prompt"></select></label>
+    </div>
+    <div class="gestes">
+      <button id="p-enregistrer" class="principal" type="button">Enregistrer le profil</button>
+      <button id="p-quitter" class="petit" type="button">Fermer la session</button>
+      <span id="p-message" class="message"></span>
+    </div>
+
+    <div class="ligne-cle">
+      <span class="etat-cle" id="p-verrou">…</span>
+      <input id="p-motdepasse" type="password" autocomplete="new-password"
+             placeholder="mot de passe du profil" aria-label="mot de passe du profil">
+      <button id="p-poser" class="petit" type="button">Poser</button>
+      <button id="p-oter" class="petit" type="button">Retirer</button>
+    </div>
+    <p class="aide">Un mot de passe tient lieu de verrou, pas de serrure : les dossiers restent
+      lisibles sur le disque, et il ne protège que l'entrée. Oublié, la sortie de secours est
+      <code>python3 app/motdepasse.py</code> — ou un superadmin, qui retire le verrou d'un autre
+      profil.</p>
+
+    <details id="p-autres-cadre">
+      <summary>Les autres profils, et en créer un (superadmin)</summary>
+      <div id="p-autres"></div>
+      <div class="grille">
+        <label class="champ"><span>Prénom du nouveau profil</span>
+          <input id="n-nom" type="text" autocomplete="off"></label>
+        <label class="champ"><span>Genre</span><select id="n-genre"></select></label>
+        <label class="champ"><span>Prompt</span><select id="n-prompt"></select></label>
+        <label class="champ"><span>Mot de passe (facultatif)</span>
+          <input id="n-motdepasse" type="password" autocomplete="new-password"></label>
+        <label class="champ"><span>Superadmin</span>
+          <select id="n-superadmin"><option value="">non</option><option value="oui">oui</option></select></label>
+      </div>
+      <div class="gestes">
+        <button id="n-creer" class="petit" type="button">Créer ce profil</button>
+        <span id="n-message" class="message"></span>
+      </div>
+    </details>
+  </div>
+
+  <h2>La banque de prompts</h2>
+  <div class="bloc">
+    <div class="titre">Des prompts nommés, partagés par des profils</div>
+    <p class="aide">« Amerigolo » peut servir à Marcel et à Stéphanie : corriger le prompt corrige
+      les deux. Le socle du code n'est pas dans la banque, il ne se supprime pas. Un prompt qu'un
+      profil utilise ne part pas non plus — il faut d'abord changer son prompt.</p>
+    <div id="b-liste"></div>
+    <div class="gestes">
+      <input id="b-nom" type="text" placeholder="nom du prompt à écrire depuis le socle"
+             aria-label="nom du prompt" style="flex:1 1 220px;padding:7px 9px;
+             border:1px solid #d8c9b0;border-radius:8px;font:inherit">
+      <button id="b-creer" class="petit" type="button">Copier le socle sous ce nom</button>
+      <span id="b-message" class="message"></span>
+    </div>
+  </div>
+
   <h2>Le prompt système</h2>
   <div class="bloc">
     <div class="titre">Le prompt système du miroir</div>
@@ -212,7 +292,7 @@
     fetch("/api/prompt/defaut", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" })
       .then(function (r) { return r.json(); })
       .then(function (d) {
-        if (!d.ok) { dire("refusé", "erreur"); return; }
+        if (!d.ok) { dire(d.erreur || "refusé", "erreur"); return; }
         habiller({ texte: d.texte, defaut: $("defaut").textContent, source: d.source,
                    longueur: d.longueur, longueur_defaut: d.longueur_defaut || d.longueur,
                    reperes: d.reperes, fichier: $("fichier").textContent, plancher: etat.plancher });
@@ -376,9 +456,346 @@
     effacer("tout", "Tout remettre à zéro : conversations, faits, fiches, souvenirs ?");
   });
 
+  // -- les profils ---------------------------------------------------
+  var profil = null;
+  var banque = [];
+  var differer = window["set" + "Timeout"];
+  var GENRES = [["m", "un homme"], ["f", "une femme"], ["n", "neutre"]];
+  var MOTEURS = [["kyutai", "Kyutai"], ["zonos", "Zonos"], ["studio", "Studio"]];
+
+  function direProfil(texte, genre) {
+    var m = $("p-message");
+    if (!m) { return; }
+    m.textContent = texte || "";
+    m.className = "message" + (genre ? " " + genre : "");
+  }
+
+  function direNouveau(texte, genre) {
+    var m = $("n-message");
+    if (!m) { return; }
+    m.textContent = texte || "";
+    m.className = "message" + (genre ? " " + genre : "");
+  }
+
+  function direBanque(texte, genre) {
+    var m = $("b-message");
+    if (!m) { return; }
+    m.textContent = texte || "";
+    m.className = "message" + (genre ? " " + genre : "");
+  }
+
+  function remplir(id, entrees, valeur) {
+    var liste = $(id);
+    if (!liste) { return; }
+    liste.innerHTML = "";
+    entrees.forEach(function (paire) {
+      var option = document.createElement("option");
+      option.value = paire[0];
+      option.textContent = paire[1];
+      liste.appendChild(option);
+    });
+    liste.value = valeur;
+    if (liste.value !== valeur && entrees.length) { liste.value = entrees[0][0]; }
+  }
+
+  function choixPrompts() {
+    return [["socle", "Le socle du code"]].concat(banque.map(function (p) {
+      var qui = (p.profils || []).length ? " — " + p.profils.join(", ") : "";
+      return [p.slug, p.slug + qui];
+    }));
+  }
+
+  function ferme(donnees) {
+    if (donnees && donnees.ferme) { window.location.replace("/connexion"); return true; }
+    return false;
+  }
+
+  // Le serveur se relance pour changer de profil (même port) : on attend qu'il
+  // réponde de nouveau avant de recharger, au lieu de montrer une page morte.
+  function attendrePuis(suite) {
+    var essais = 0;
+    function essayer() {
+      essais += 1;
+      fetch("/api/profil", { cache: "no-store" }).then(function (r) {
+        if (!r.ok) { throw new Error("pas encore"); }
+        return r.json();
+      }).then(function (d) { suite(d); }).catch(function () {
+        if (essais < 60) { differer(essayer, 300); return; }
+        window.location.reload();
+      });
+    }
+    essayer();
+  }
+
+  function chargerVoix() {
+    fetch("/api/voix", { cache: "no-store" }).then(function (r) { return r.json(); })
+      .then(function (d) {
+        var liste = $("p-voix");
+        if (!liste) { return; }
+        liste.innerHTML = "";
+        (d.choix || []).forEach(function (v) {
+          var option = document.createElement("option");
+          option.value = v.fichier;
+          option.textContent = v.nom;
+          liste.appendChild(option);
+        });
+        if (d.voix) { liste.value = d.voix; }
+      }).catch(function () {});
+  }
+
+  function dessinerAutres(liste) {
+    var zone = $("p-autres");
+    zone.innerHTML = "";
+    var moi = profil ? profil.slug : "";
+    var autres = (liste || []).filter(function (p) { return p.slug !== moi; });
+    if (!autres.length) {
+      var vide = document.createElement("p");
+      vide.className = "aide";
+      vide.textContent = "Aucun autre profil sur ce poste.";
+      zone.appendChild(vide);
+      return;
+    }
+    autres.forEach(function (p) {
+      var ligne = document.createElement("div");
+      ligne.className = "ligne-profil";
+      var nom = document.createElement("span");
+      nom.className = "nom-profil";
+      nom.textContent = p.nom || p.slug;
+      var role = document.createElement("span");
+      role.className = "role-profil";
+      role.textContent = (p.superadmin ? "superadmin" : "profil") +
+        " · " + (p.verrou ? "verrouillé" : "sans mot de passe") +
+        " · " + (p.prompt === "socle" || !p.prompt ? "socle" : p.prompt);
+      var pousse = document.createElement("span");
+      pousse.className = "pousse";
+      var ouvrir = document.createElement("button");
+      ouvrir.className = "petit";
+      ouvrir.type = "button";
+      ouvrir.textContent = "Ouvrir";
+      ouvrir.addEventListener("click", function () { ouvrirProfil(p.slug, p.nom || p.slug); });
+      var retirer = document.createElement("button");
+      retirer.className = "petit";
+      retirer.type = "button";
+      retirer.textContent = "Supprimer";
+      retirer.addEventListener("click", function () { supprimerProfil(p); });
+      pousse.appendChild(ouvrir);
+      pousse.appendChild(retirer);
+      ligne.appendChild(nom);
+      ligne.appendChild(role);
+      ligne.appendChild(pousse);
+      zone.appendChild(ligne);
+    });
+  }
+
+  function dessinerBanque() {
+    var zone = $("b-liste");
+    if (!zone) { return; }
+    zone.innerHTML = "";
+    if (!banque.length) {
+      var vide = document.createElement("p");
+      vide.className = "aide";
+      vide.textContent = "La banque est vide : le socle du code est le seul prompt.";
+      zone.appendChild(vide);
+      return;
+    }
+    banque.forEach(function (p) {
+      var ligne = document.createElement("div");
+      ligne.className = "ligne-profil";
+      var nom = document.createElement("span");
+      nom.className = "nom-profil";
+      nom.textContent = p.slug;
+      var role = document.createElement("span");
+      role.className = "role-profil";
+      role.textContent = p.taille + " caractères" +
+        ((p.profils || []).length ? " · sert à " + p.profils.join(", ") : " · personne ne s'en sert");
+      var pousse = document.createElement("span");
+      pousse.className = "pousse";
+      var copier = document.createElement("button");
+      copier.className = "petit";
+      copier.type = "button";
+      copier.textContent = "Copier";
+      copier.addEventListener("click", function () { copierPrompt(p.slug); });
+      var retirer = document.createElement("button");
+      retirer.className = "petit";
+      retirer.type = "button";
+      retirer.textContent = "Supprimer";
+      retirer.addEventListener("click", function () {
+        if (!confirm("Supprimer le prompt " + p.slug + " de la banque ?")) { return; }
+        appelBanque({ action: "supprimer", slug: p.slug }, "prompt supprimé");
+      });
+      pousse.appendChild(copier);
+      pousse.appendChild(retirer);
+      ligne.appendChild(nom);
+      ligne.appendChild(role);
+      ligne.appendChild(pousse);
+      zone.appendChild(ligne);
+    });
+  }
+
+  function appelBanque(demande, mot) {
+    fetch("/api/banque", { method: "POST", headers: { "Content-Type": "application/json" },
+                           body: JSON.stringify(demande) })
+      .then(function (r) { return r.json().then(function (d) { return [r.status, d]; }); })
+      .then(function (paire) {
+        if (paire[0] !== 200) { direBanque(paire[1].erreur || "refusé", "erreur"); return; }
+        banque = paire[1].prompts || banque;
+        dessinerBanque();
+        remplir("p-prompt", choixPrompts(), profil ? (profil.prompt || "socle") : "socle");
+        remplir("n-prompt", choixPrompts(), "socle");
+        direBanque(mot || "enregistré", "ok");
+      })
+      .catch(function () { direBanque("le serveur ne répond pas", "erreur"); });
+  }
+
+  function copierPrompt(slug) {
+    var nom = prompt("Nom de la copie ?", slug + "-copie");
+    if (!nom) { return; }
+    appelBanque({ action: "copier", depuis: slug, nom: nom }, "copie écrite");
+  }
+
+  function chargerProfils() {
+    fetch("/api/profil", { cache: "no-store" }).then(function (r) { return r.json(); })
+      .then(function (d) {
+        if (ferme(d)) { return; }
+        profil = d.profil || {};
+        banque = d.banque || [];
+        $("profil-titre").textContent = "Le profil ouvert : " + (profil.nom || profil.slug || "?");
+        $("p-nom").value = profil.nom || "";
+        remplir("p-genre", GENRES, profil.genre || "n");
+        remplir("p-moteur", MOTEURS, profil.moteur || "kyutai");
+        remplir("p-prompt", choixPrompts(), profil.prompt || "socle");
+        $("p-verrou").textContent = profil.verrou ? "verrouillé par un mot de passe"
+                                                  : "sans mot de passe";
+        $("p-verrou").className = "etat-cle " + (profil.verrou ? "presente" : "absente");
+        $("p-autres-cadre").style.display = d.superadmin ? "" : "none";
+        if (d.superadmin) {
+          dessinerAutres(d.profils || []);
+          remplir("n-genre", GENRES, "n");
+          remplir("n-prompt", choixPrompts(), "socle");
+        }
+        dessinerBanque();
+        chargerVoix();
+      })
+      .catch(function () { direProfil("le serveur ne répond pas", "erreur"); });
+  }
+
+  function enregistrerProfil() {
+    var champs = { nom: ($("p-nom").value || "").trim(), genre: $("p-genre").value,
+                   moteur: $("p-moteur").value, prompt: $("p-prompt").value };
+    if (!champs.nom) { direProfil("il faut un prénom", "erreur"); return; }
+    $("p-enregistrer").disabled = true;
+    direProfil("enregistrement…");
+    fetch("/api/profil/modifier", { method: "POST", headers: { "Content-Type": "application/json" },
+                                    body: JSON.stringify(champs) })
+      .then(function (r) { return r.json().then(function (d) { return [r.status, d]; }); })
+      .then(function (paire) {
+        if (paire[0] !== 200) { direProfil(paire[1].erreur || "refusé", "erreur"); return; }
+        direProfil("enregistré — le profil se rouvre", "ok");
+        if (paire[1].relance) { attendrePuis(function () { window.location.reload(); }); }
+      })
+      .catch(function () { direProfil("le serveur ne répond pas", "erreur"); })
+      .then(function () { $("p-enregistrer").disabled = false; });
+  }
+
+  function verrou(motDePasse) {
+    fetch("/api/profil/mot-de-passe", { method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ slug: profil.slug, mot_de_passe: motDePasse || "" }) })
+      .then(function (r) { return r.json(); })
+      .then(function (d) {
+        if (!d.ok) { direProfil(d.message || d.erreur || "refusé", "erreur"); return; }
+        $("p-motdepasse").value = "";
+        direProfil(d.message, "ok");
+        profil.verrou = Boolean(motDePasse);
+        $("p-verrou").textContent = profil.verrou ? "verrouillé par un mot de passe"
+                                                  : "sans mot de passe";
+        $("p-verrou").className = "etat-cle " + (profil.verrou ? "presente" : "absente");
+      })
+      .catch(function () { direProfil("le serveur ne répond pas", "erreur"); });
+  }
+
+  function ouvrirProfil(slug, nom) {
+    fetch("/api/profil/ouvrir", { method: "POST", headers: { "Content-Type": "application/json" },
+                                  body: JSON.stringify({ slug: slug }) })
+      .then(function (r) { return r.json().then(function (d) { return [r.status, d]; }); })
+      .then(function (paire) {
+        if (paire[0] !== 200) { direProfil(paire[1].erreur || "refusé", "erreur"); return; }
+        direProfil("ouverture de " + nom + "…", "ok");
+        attendrePuis(function () { window.location.replace("/"); });
+      })
+      .catch(function () { direProfil("le serveur ne répond pas", "erreur"); });
+  }
+
+  function supprimerProfil(p) {
+    if (!confirm("Supprimer le profil " + (p.nom || p.slug) +
+                 " ? Sa mémoire reste sur le disque ; seul le profil s'en va.")) { return; }
+    fetch("/api/profil/supprimer", { method: "POST", headers: { "Content-Type": "application/json" },
+                                     body: JSON.stringify({ slug: p.slug, oui: true }) })
+      .then(function (r) { return r.json().then(function (d) { return [r.status, d]; }); })
+      .then(function (paire) {
+        if (paire[0] !== 200) { direProfil(paire[1].erreur || "refusé", "erreur"); return; }
+        direProfil(paire[1].message, "ok");
+        if (paire[1].relance) { attendrePuis(function () { window.location.reload(); }); return; }
+        chargerProfils();
+      })
+      .catch(function () { direProfil("le serveur ne répond pas", "erreur"); });
+  }
+
+  function creerProfil() {
+    var demande = { nom: ($("n-nom").value || "").trim(), genre: $("n-genre").value,
+                    prompt: $("n-prompt").value, mot_de_passe: $("n-motdepasse").value,
+                    superadmin: $("n-superadmin").value === "oui" };
+    if (!demande.nom) { direNouveau("il faut un prénom", "erreur"); return; }
+    $("n-creer").disabled = true;
+    fetch("/api/profil/creer", { method: "POST", headers: { "Content-Type": "application/json" },
+                                 body: JSON.stringify(demande) })
+      .then(function (r) { return r.json().then(function (d) { return [r.status, d]; }); })
+      .then(function (paire) {
+        if (paire[0] !== 200) { direNouveau(paire[1].erreur || "refusé", "erreur"); return; }
+        $("n-nom").value = "";
+        $("n-motdepasse").value = "";
+        direNouveau("profil créé : " + paire[1].slug, "ok");
+        chargerProfils();
+      })
+      .catch(function () { direNouveau("le serveur ne répond pas", "erreur"); })
+      .then(function () { $("n-creer").disabled = false; });
+  }
+
+  $("p-enregistrer").addEventListener("click", enregistrerProfil);
+  $("p-poser").addEventListener("click", function () { verrou($("p-motdepasse").value); });
+  $("p-oter").addEventListener("click", function () {
+    if (!confirm("Retirer le mot de passe de ce profil ?")) { return; }
+    verrou("");
+  });
+  $("p-quitter").addEventListener("click", function () {
+    fetch("/api/profil/quitter", { method: "POST", headers: { "Content-Type": "application/json" },
+                                   body: "{}" })
+      .then(function () { attendrePuis(function () { window.location.replace("/connexion"); }); })
+      .catch(function () { direProfil("le serveur ne répond pas", "erreur"); });
+  });
+  $("p-voix").addEventListener("change", function () {
+    fetch("/api/voix", { method: "POST", headers: { "Content-Type": "application/json" },
+                         body: JSON.stringify({ voix: $("p-voix").value }) })
+      .then(function (r) { return r.json(); })
+      .then(function (d) {
+        if (d.erreur) { direProfil(d.erreur + " (la voix est tout de même enregistrée)", "erreur"); return; }
+        direProfil("voix enregistrée — elle parle au prochain mot", "ok");
+        chargerVoix();
+      })
+      .catch(function () { direProfil("le serveur ne répond pas", "erreur"); });
+  });
+  $("n-creer").addEventListener("click", creerProfil);
+  $("b-creer").addEventListener("click", function () {
+    var nom = ($("b-nom").value || "").trim();
+    if (!nom) { direBanque("il faut un nom", "erreur"); return; }
+    appelBanque({ action: "depuis-socle", nom: nom }, "prompt écrit depuis le socle");
+    $("b-nom").value = "";
+  });
+
   charger();
   chargerCles();
   chargerEffacer();
+  chargerProfils();
 })();
 </script>
 </body></html>

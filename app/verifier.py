@@ -28,7 +28,15 @@ sys.path.insert(0, APP)
 # serveur le simule. (Payé le 27/10 et le 30/10 : un essai qui touche le vrai
 # service de l'utilisateur.)
 os.environ["MNEMOPTRA_OLLAMA"] = "aucun"
+# Les profils aussi ont leur bac : le registre du vrai poste ne sert jamais de décor à
+# un test. Un contrôle qui écrirait dedans créerait ou effacerait de vrais profils.
+BAC_PROFILS = tempfile.mkdtemp(prefix="mnemoptra-profils-")
+os.environ["MNEMOPTRA_PROFILS"] = os.path.join(BAC_PROFILS, "profils.json")
+os.environ["MNEMOPTRA_DOSSIER_PROFILS"] = os.path.join(BAC_PROFILS, "profils")
+os.environ["MNEMOPTRA_PROMPTS"] = os.path.join(BAC_PROFILS, "prompts")
+import banque  # noqa: E402
 import catalogue  # noqa: E402
+import profils  # noqa: E402
 import recherche  # noqa: E402
 
 reussis, echoues = 0, 0
@@ -1479,6 +1487,101 @@ def test_nettoyage():
         shutil.rmtree(dossier, ignore_errors=True)
 
 
+def test_connexion():
+    """La porte : sans profil ouvert, il n'y a rien à servir.
+
+    Ce que ça attrape : une page qui laisserait lire la mémoire avant la connexion, une API
+    qui répondrait 200 au lieu de 401 (la page croirait le profil ouvert), un mot de passe qui
+    n'ouvrirait pas son propre profil — et une bascule qui ne rendrait pas la main.
+    """
+    print("La porte des profils")
+    port = port_libre()
+    journal = tempfile.NamedTemporaryFile(mode="w+", suffix=".log", delete=False)
+    bac, restaurer = bac_memoire()
+    donnees = os.path.join(bac, "donnees")
+    cle = "seize-caracteres"
+    ok, message, portier = profils.creer("Portier", mot_de_passe=cle, memoire=bac,
+                                         donnees=donnees)
+    verifier("le profil du portier existe", ok, message)
+    environnement = dict(os.environ, MNEMOPTRA_VEILLE_SECONDES="3600",
+                         MNEMOPTRA_SANS_RESEAU="1", MNEMOPTRA_SENS="non",
+                         MNEMOPTRA_PYTHON_VOIX=os.path.join(bac, "pas-de-voix-ici"))
+    for cle_env in ("MNEMOPTRA_PROFIL", "MNEMOPTRA_PROFIL_APPLIQUE"):
+        environnement.pop(cle_env, None)
+    processus = subprocess.Popen(
+        [sys.executable, "-u", os.path.join(APP, "serveur.py"), "--port", str(port)],
+        stdout=journal, stderr=subprocess.STDOUT, env=environnement)
+    base = "http://127.0.0.1:%d" % port
+
+    def statut(url, donnees=None):
+        demande = (urllib.request.Request(url, data=donnees)
+                   if donnees is not None else url)
+        if donnees is not None:
+            demande.add_header("Content-Type", "application/json")
+        try:
+            with urllib.request.urlopen(demande, timeout=8) as reponse:
+                return reponse.status, reponse.read().decode("utf-8", "replace")
+        except urllib.error.HTTPError as erreur:
+            return erreur.code, erreur.read().decode("utf-8", "replace")
+
+    try:
+        verifier("sans profil, le serveur répond quand même", attendre(base + "/") == 200)
+        code, page = statut(base + "/")
+        verifier("la racine rend la page de connexion", "Qui parle" in page, page[:80])
+        verifier("et elle ne montre pas la mémoire",
+                 "/api/fil" not in page and "miroir.html" not in page)
+        code, corps = statut(base + "/api/etat")
+        verifier("une API sans profil répond 401", code == 401, str(code))
+        code, corps = statut(base + "/api/profils")
+        liste = json.loads(corps)
+        verifier("la page de connexion reçoit les prénoms",
+                 portier in [p["slug"] for p in liste["profils"]], corps[:140])
+        verifier("elle apprend qu'il y a un verrou, pas le mot de passe",
+                 all("mot_de_passe" not in p for p in liste["profils"]))
+
+        code, corps = statut(base + "/api/connexion",
+                             json.dumps({"slug": portier, "mot_de_passe": "faux"}).encode())
+        verifier("un mauvais mot de passe ne passe pas", code == 401, str(code))
+        verifier("et le refus est dit sans trahir le profil",
+                 "incorrect" in corps, corps[:100])
+
+        code, corps = statut(base + "/api/connexion",
+                             json.dumps({"slug": portier, "mot_de_passe": cle}).encode())
+        ouverture = json.loads(corps)
+        verifier("le bon mot de passe ouvre et annonce la bascule",
+                 ouverture.get("ok") is True and ouverture.get("relance") is True, corps[:120])
+        # Le serveur se relance en place (même port) : on attend qu'il réponde de nouveau.
+        ouvert = {}
+        for _ in range(120):
+            try:
+                code, corps = statut(base + "/api/profil")
+                if code == 200:
+                    ouvert = json.loads(corps)
+                    break
+            except (urllib.error.URLError, ConnectionError, OSError):
+                pass
+            time.sleep(0.2)
+        verifier("après la connexion, le serveur sert le profil",
+                 (ouvert.get("profil") or {}).get("slug") == portier, corps[:160])
+        verifier("et il sert sa mémoire, pas celle d'avant",
+                 (ouvert.get("profil") or {}).get("memoire") == bac,
+                 str((ouvert.get("profil") or {}).get("memoire")))
+        code, page = statut(base + "/")
+        verifier("la page du miroir est de retour",
+                 code == 200 and 'id="reponse"' in page and "Qui parle" not in page,
+                 page[:80])
+    finally:
+        processus.terminate()
+        try:
+            processus.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            processus.kill()
+        journal.close()
+        os.unlink(journal.name)
+        restaurer()
+        profils.supprimer(portier)
+
+
 def test_serveur():
     print("Serveur local")
     import redaction
@@ -1497,9 +1600,14 @@ def test_serveur():
     cles_banc = os.path.join(bac, "cles.json")
     with open(cles_banc, "w", encoding="utf-8") as flux:
         flux.write('{"deepseek": "cle-de-banc-jamais-appelee"}')
+    # La porte des profils s'ouvre par la variable ; MNEMOPTRA_PROFIL_APPLIQUE empêche
+    # le serveur de se relancer au démarrage (la suite ne peut pas suivre un exec).
+    profil_essai = profils.creer("Essai", memoire=bac,
+                                 donnees=os.path.join(bac, "donnees"))[2]
     environnement = dict(os.environ, MNEMOPTRA_VEILLE_SECONDES="3600",
                          MNEMOPTRA_SANS_RESEAU="1", MNEMOPTRA_SENS="non",
-                         MNEMOPTRA_CLES=cles_banc,
+                         MNEMOPTRA_CLES=cles_banc, MNEMOPTRA_PROFIL=profil_essai,
+                         MNEMOPTRA_PROFIL_APPLIQUE="1",
                          MNEMOPTRA_PYTHON_VOIX=os.path.join(bac, "pas-de-voix-ici"))
     processus = subprocess.Popen(
         [sys.executable, "-u", os.path.join(APP, "serveur.py"), "--port", str(port)],
@@ -3066,6 +3174,178 @@ def test_vote():
              r["extraits"][0]["genre"] == "primordiale",
              str([e["genre"] for e in r["extraits"]]))
 
+
+def test_profils():
+    """Les profils — plusieurs personnes, plusieurs mémoires, un verrou par profil.
+
+    Ce que ces contrôles attrapent : un mot de passe écrit en clair, un registre lisible
+    par tout le monde, le dernier superadmin supprimé (la porte fermée de l'intérieur),
+    un profil supprimé qui emporte la mémoire, et un changement de profil qui ne poserait
+    pas les chemins que les modules lisent à l'import.
+    """
+    print("Les profils")
+    bac = os.path.join(BAC_PROFILS, "essai")
+    avant = len(profils.lister())
+
+    ok, message, marcel = profils.creer(
+        "Marcel", genre="m", mot_de_passe="quatre", moteur="kyutai",
+        memoire=os.path.join(bac, "marcel", "memoire"),
+        donnees=os.path.join(bac, "marcel", "donnees"))
+    verifier("un profil se crée", ok and marcel == "marcel", message)
+    verifier("il a ses deux dossiers",
+             os.path.isdir(os.path.join(bac, "marcel", "memoire"))
+             and os.path.isdir(os.path.join(bac, "marcel", "donnees")))
+    verifier("il apparaît dans la liste", len(profils.lister()) == avant + 1)
+    with open(profils.CHEMIN, encoding="utf-8") as flux:
+        registre = flux.read()
+    verifier("le mot de passe n'est jamais écrit en clair", "quatre" not in registre)
+    verifier("le registre n'est lisible que du propriétaire",
+             (os.stat(profils.CHEMIN).st_mode & 0o777) == 0o600,
+             oct(os.stat(profils.CHEMIN).st_mode & 0o777))
+
+    # Deux « Marcel » ne se marchent pas dessus : le second prend un slug libre.
+    ok, message, marcel2 = profils.creer(
+        "Marcel", memoire=os.path.join(bac, "m2", "memoire"),
+        donnees=os.path.join(bac, "m2", "donnees"))
+    verifier("deux profils du même prénom ne se confondent pas",
+             ok and marcel2 == "marcel-2", marcel2)
+
+    verifier("le bon mot de passe ouvre", profils.connexion(marcel, "quatre")[0])
+    verifier("le mauvais mot de passe ferme", profils.connexion(marcel, "trois")[0] is False)
+    verifier("un profil sans verrou s'ouvre d'un clic", profils.connexion(marcel2)[0])
+    # Le prénom d'un profil verrouillé ne se devine pas par le message : inconnu et
+    # mauvais mot de passe disent exactement la même chose.
+    verifier("un profil inconnu ne se distingue pas d'un mauvais mot de passe",
+             profils.connexion("personne", "x")[1] == profils.connexion(marcel, "trois")[1])
+
+    # Cinq essais manqués, une pause : un verrou qui cède au centième essai n'en est pas
+    # un, un verrou qui ne lasse jamais serait une serrure.
+    for _ in range(profils.ESSAIS_MAX):
+        profils.connexion(marcel, "faux")
+    verifier("après cinq essais, le verrou attend",
+             "trop d'essais" in profils.connexion(marcel, "quatre")[1])
+
+    # Renommer change le slug : l'identité de connexion suit le prénom.
+    ok, message = profils.modifier(marcel2, nom="Stéphanie", genre="f")
+    verifier("un profil se renomme", ok, message)
+    stephanie = "stephanie"
+    verifier("le prénom devient un slug propre", profils.existe(stephanie), message)
+    verifier("le genre est gardé", profils.lire(stephanie).get("genre") == "f")
+    verifier("un moteur inconnu est refusé",
+             profils.modifier(stephanie, moteur="moteur-imaginaire")[0] is False)
+    verifier("un genre inconnu est refusé", profils.modifier(stephanie, genre="x")[0] is False)
+
+    # L'environnement : ce que le serveur pose avant de servir. Les modules lisent leur
+    # racine à l'import, donc c'est bien tout ce que le changement de profil doit poser.
+    env = profils.environnement(stephanie)
+    verifier("le changement de profil pose la mémoire et les données",
+             env.get("MNEMOPTRA_RACINE") == os.path.join(bac, "m2", "memoire")
+             and env.get("MNEMOPTRA_DONNEES") == os.path.join(bac, "m2", "donnees"), str(env))
+    verifier("les réglages (donc la voix) vivent dans les données du profil",
+             env.get("MNEMOPTRA_REGLAGES") == os.path.join(bac, "m2", "donnees", "reglages.json"))
+    verifier("la voix du profil est dite au moteur",
+             env.get("MNEMOPTRA_MOTEUR_VOIX") == "kyutai", str(env))
+    verifier("le modèle sait à qui il parle",
+             "Stéphanie" in (env.get("MNEMOPTRA_PERSONNAGE") or "")
+             and "féminin" in (env.get("MNEMOPTRA_PERSONNAGE") or ""),
+             str(env.get("MNEMOPTRA_PERSONNAGE")))
+    verifier("le profil de départ ne se voit pas ajouter un prénom",
+             profils.personnage("") == "" and profils.personnage("inconnu") == "")
+
+    # Supprimer : la mémoire reste, et le dernier superadmin ne part pas.
+    memoire_stephanie = os.path.join(bac, "m2", "memoire")
+    ok, message, memoire = profils.supprimer(stephanie)
+    verifier("un profil se supprime", ok, message)
+    verifier("sa mémoire reste sur le disque", os.path.isdir(memoire_stephanie), memoire)
+    ok, message, chef = profils.creer(
+        "Chef", superadmin=True, memoire=os.path.join(bac, "chef", "memoire"),
+        donnees=os.path.join(bac, "chef", "donnees"))
+    verifier("le dernier superadmin ne se supprime pas",
+             profils.supprimer(chef)[0] is False, message)
+
+    # L'identité du profil part devant le prompt, pour ce tour seulement : elle n'est
+    # jamais écrite dans le fichier, sinon elle s'y empilerait à chaque enregistrement.
+    import prompt as module_prompt
+    os.environ["MNEMOPTRA_PERSONNAGE"] = "Tu t'appelles Marcel. Tu es un homme."
+    try:
+        envoi = module_prompt.avec_personnage("Le socle.")
+        verifier("le prénom du profil part devant le prompt",
+                 envoi.startswith("Tu t'appelles Marcel") and envoi.endswith("Le socle."),
+                 envoi[:60])
+        verifier("le prompt écrit ne contient pas l'identité",
+                 "Marcel" not in module_prompt.lire("Le socle."))
+    finally:
+        os.environ.pop("MNEMOPTRA_PERSONNAGE", None)
+    verifier("sans profil, le prompt part tel quel",
+             module_prompt.avec_personnage("Le socle.") == "Le socle.")
+
+    # L'amorçage : le profil de départ reprend la mémoire existante, sans la déplacer.
+    vrai = profils.CHEMIN
+    profils.CHEMIN = os.path.join(bac, "amorce", "profils.json")
+    try:
+        depart = profils.amorcer(memoire=os.path.join(bac, "depart", "memoire"),
+                                 donnees=os.path.join(bac, "depart", "donnees"))
+        verifier("le premier démarrage crée le profil de départ", depart == "miroir", depart)
+        verifier("il est superadmin et sans verrou",
+                 profils.lire(depart).get("superadmin") is True
+                 and profils.lire(depart).get("verrou") is False)
+        verifier("il pointe la mémoire existante",
+                 profils.lire(depart).get("memoire") == os.path.join(bac, "depart", "memoire"))
+        verifier("un deuxième démarrage n'en crée pas un autre", profils.amorcer() == "")
+    finally:
+        profils.CHEMIN = vrai
+
+
+def test_banque():
+    """La banque de prompts : un texte, plusieurs profils, et rien d'écrasé.
+
+    Ce que ça attrape : un prompt supprimé sous les pieds des profils qui s'en servent,
+    un prompt trop court accepté (le miroir deviendrait muet sans que rien ne le dise),
+    et une copie qui écraserait l'original au lieu d'en faire un nouveau.
+    """
+    print("La banque de prompts")
+    import prompt as module_prompt
+
+    verifier("le plancher de la banque est celui du prompt",
+             banque.PLANCHER == module_prompt.PLANCHER,
+             "%s contre %s" % (banque.PLANCHER, module_prompt.PLANCHER))
+    verifier("un prompt trop court est refusé",
+             banque.ecrire("court", "Tu es " + "x" * 20)[0] is False)
+    verifier("un nom de prompt invalide est refusé",
+             banque.ecrire("Amerigolo!", "x" * 900)[0] is False)
+
+    texte = ("Tu es Amerigolo, un vieil ami italien de la famille.\n\n"
+             + "Tu parles franchement, tu tutoies, et tu ne joues jamais un rôle.\n" * 16)
+    ok, message = banque.ecrire("amerigolo", texte)
+    verifier("un prompt de banque s'écrit", ok and banque.existe("amerigolo"), message)
+    verifier("il se relit tel qu'il a été écrit",
+             banque.lire("amerigolo").startswith("Tu es Amerigolo"))
+    verifier("la banque le liste", [p["slug"] for p in banque.lister()] == ["amerigolo"],
+             str(banque.lister()))
+
+    bac = os.path.join(BAC_PROFILS, "banque")
+    ok, message, prof = profils.creer(
+        "Banque", prompt="amerigolo", memoire=os.path.join(bac, "memoire"),
+        donnees=os.path.join(bac, "donnees"))
+    verifier("un profil peut désigner un prompt de la banque",
+             ok and profils.environnement(prof).get("MNEMOPTRA_PROMPT", "").endswith(
+                 "amerigolo.md"), message)
+    verifier("le prompt dit à qui il sert", banque.utilisateurs("amerigolo") == ["Banque"],
+             str(banque.utilisateurs("amerigolo")))
+    verifier("un prompt qu'un profil utilise ne se supprime pas",
+             banque.supprimer("amerigolo")[0] is False)
+
+    ok, message, copie = banque.copier("amerigolo", "Amerigolo")
+    verifier("une copie prend un nom libre", ok and copie == "amerigolo-2", message)
+    verifier("la copie a le même texte", banque.lire(copie) == banque.lire("amerigolo"))
+
+    profils.modifier(prof, prompt="socle")
+    verifier("quand plus aucun profil ne s'en sert, il part",
+             banque.supprimer("amerigolo")[0] is True)
+    banque.supprimer("amerigolo-2")
+    profils.supprimer(prof)
+
+
 if __name__ == "__main__":
     # Le contrôle qui attrape une écriture dans la VRAIE mémoire : la suite lance de
     # vrais serveurs, et une conversation close s'écrit dans memoire-conversations.
@@ -3097,6 +3377,9 @@ if __name__ == "__main__":
     test_lien_admin()
     test_texte_permanent()
     test_silence_ne_ferme_pas()
+    test_profils()
+    test_banque()
+    test_connexion()
     test_serveur()
     test_ingerer()
     test_modeles()

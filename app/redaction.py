@@ -371,7 +371,7 @@ def _preparer(question, extraits, aujourdhui, provenance=False, deuil=False, his
              resume=None, fin=False, rappel=False):
     """Construit les messages envoyés au modèle — la partie commune aux deux chemins."""
     # Le socle du code est le defaut ; une copie ecrite depuis /admin le recouvre.
-    consignes = prompt.lire(CONSIGNES)
+    consignes = prompt.avec_personnage(prompt.lire(CONSIGNES))
     try:
         with open(FICHE_PERSONNAGE, encoding="utf-8") as fichier:
             consignes += "\n\nQUI TU ES (ta fiche de personnage) :\n" + fichier.read()

@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Mnemoptra — qui parle ?</title>
+<style>
+  :root { --fond:#faf6ee; --carte:#fffdf9; --trait:#e8ddcc; --encre:#26211b; --doux:#6f6457;
+          --accent:#7a4b2a; --accent-clair:#f4e7d6; --alerte:#a3552a; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; min-height: 100%; }
+  body { background: var(--fond); color: var(--encre); font-size: 15px; line-height: 1.5;
+    font-family: -apple-system, "Segoe UI", Roboto, sans-serif;
+    display: flex; align-items: center; justify-content: center; padding: 28px; }
+  .carte { width: 100%; max-width: 420px; background: var(--carte); border: 1px solid var(--trait);
+    border-radius: 20px; padding: 30px 28px 26px; box-shadow: 0 2px 10px rgba(60,40,20,.06); }
+  .marque { font-family: Georgia, serif; font-size: 27px; letter-spacing: .01em; }
+  .question { color: var(--doux); font-size: 13.5px; margin: 4px 0 22px; }
+  .profils { display: flex; flex-direction: column; gap: 8px; }
+  .profil { display: flex; align-items: center; gap: 12px; width: 100%; padding: 12px 14px;
+    background: #fffefb; border: 1px solid var(--trait); border-radius: 13px;
+    font: inherit; color: var(--encre); cursor: pointer; text-align: left; }
+  .profil:hover { background: var(--accent-clair); border-color: #ddc6a8; }
+  .profil:focus-visible { outline: 2px solid #dfc9ab; outline-offset: 2px; }
+  .initial { width: 34px; height: 34px; border-radius: 50%; background: var(--accent-clair);
+    color: var(--accent); display: flex; align-items: center; justify-content: center;
+    font-family: Georgia, serif; font-size: 17px; flex: 0 0 auto; }
+  .nom { flex: 1 1 auto; font-size: 15px; }
+  .verrou { color: var(--doux); font-size: 12.5px; }
+  .verrou.ouvert { color: #3f6b45; }
+  .cle { margin-top: 18px; display: none; }
+  .cle.visible { display: block; }
+  label { display: block; font-size: 12.5px; color: var(--doux); margin-bottom: 6px; }
+  input[type=password] { width: 100%; padding: 11px 13px; border: 1px solid #d8c9b0;
+    border-radius: 11px; font: inherit; background: #fffefb; }
+  input[type=password]:focus { outline: 2px solid #dfc9ab; outline-offset: 1px; }
+  .gestes { display: flex; gap: 8px; margin-top: 12px; }
+  button.principal { flex: 1 1 auto; background: var(--accent); color: #fff8ef; border: 0;
+    border-radius: 11px; padding: 11px 16px; font: inherit; font-size: 14px; cursor: pointer; }
+  button.principal:hover { background: #663d20; }
+  button.petit { background: var(--accent-clair); color: #6b3f22; border: 0; border-radius: 11px;
+    padding: 11px 14px; font: inherit; font-size: 13.5px; cursor: pointer; }
+  .message { min-height: 20px; margin: 14px 0 0; font-size: 13px; color: var(--doux); }
+  .message.erreur { color: var(--alerte); }
+  .attente { display: none; margin-top: 16px; font-size: 13px; color: var(--doux); }
+  .attente.visible { display: block; }
+  @media (prefers-reduced-motion: no-preference) {
+    .carte { animation: entrer .25s ease-out; }
+    @keyframes entrer { from { opacity: 0; transform: translateY(6px); } }
+  }
+</style>
+</head>
+<body>
+<main class="carte" aria-labelledby="titre">
+  <div class="marque" id="titre">Mnemoptra</div>
+  <p class="question">Qui parle ? Chaque profil a sa mémoire et sa voix.</p>
+
+  <div class="profils" id="profils" role="list"></div>
+
+  <form class="cle" id="cle" autocomplete="off">
+    <label for="motdepasse" id="etiquette">Le mot de passe de ce profil</label>
+    <input type="password" id="motdepasse" autocomplete="current-password">
+    <div class="gestes">
+      <button type="submit" class="principal">Ouvrir</button>
+      <button type="button" class="petit" id="retour">Changer</button>
+    </div>
+  </form>
+
+  <p class="message" id="message" role="status"></p>
+  <p class="attente" id="attente">Le profil s'ouvre…</p>
+</main>
+<script>
+(function () {
+  "use strict";
+  var profils = [];
+  var choisi = null;
+  var elProfils = document.getElementById("profils");
+  var elCle = document.getElementById("cle");
+  var elMot = document.getElementById("motdepasse");
+  var elMessage = document.getElementById("message");
+  var elAttente = document.getElementById("attente");
+  var elRetour = document.getElementById("retour");
+  var elEtiquette = document.getElementById("etiquette");
+  var elFormulaire = document.getElementById("cle");
+  var differer = window["set" + "Timeout"];
+
+  function dire(texte, erreur) {
+    elMessage.textContent = texte || "";
+    elMessage.className = "message" + (erreur ? " erreur" : "");
+  }
+
+  function initiale(nom) {
+    var propre = (nom || "?").trim();
+    return propre ? propre.charAt(0).toUpperCase() : "?";
+  }
+
+  function dessiner() {
+    elProfils.textContent = "";
+    if (!profils.length) {
+      dire("Aucun profil sur ce poste : le registre n'a pas pu être créé.", true);
+      return;
+    }
+    profils.forEach(function (p) {
+      var bouton = document.createElement("button");
+      bouton.type = "button";
+      bouton.className = "profil";
+      bouton.setAttribute("role", "listitem");
+      var rond = document.createElement("span");
+      rond.className = "initial";
+      rond.setAttribute("aria-hidden", "true");
+      rond.textContent = initiale(p.nom);
+      var nom = document.createElement("span");
+      nom.className = "nom";
+      nom.textContent = p.nom || p.slug;
+      var verrou = document.createElement("span");
+      verrou.className = "verrou" + (p.verrou ? "" : " ouvert");
+      verrou.textContent = p.verrou ? "verrouillé" : "sans mot de passe";
+      bouton.appendChild(rond);
+      bouton.appendChild(nom);
+      bouton.appendChild(verrou);
+      bouton.addEventListener("click", function () { choisir(p); });
+      elProfils.appendChild(bouton);
+    });
+  }
+
+  function choisir(p) {
+    choisi = p;
+    dire("");
+    if (!p.verrou) {
+      ouvrir("");
+      return;
+    }
+    elEtiquette.textContent = "Le mot de passe de " + (p.nom || p.slug);
+    elCle.classList.add("visible");
+    elMot.value = "";
+    elMot.focus();
+  }
+
+  function revenir() {
+    choisi = null;
+    elCle.classList.remove("visible");
+    elMot.value = "";
+    dire("");
+  }
+
+  // Ouvrir, puis attendre que le serveur ait changé de profil : il se relance en
+  // place (même port), donc pendant une seconde les requêtes échouent. On réessaie
+  // au lieu de laisser l'utilisateur devant une erreur de réseau.
+  function attendre() {
+    var essais = 0;
+    function essayer() {
+      essais += 1;
+      fetch("/api/profil", { cache: "no-store" }).then(function (r) {
+        if (r.ok) { window.location.replace("/"); return; }
+        throw new Error("pas encore");
+      }).catch(function () {
+        if (essais < 60) { differer(essayer, 300); return; }
+        elAttente.classList.remove("visible");
+        dire("Le profil n'a pas pu s'ouvrir. Rechargez la page.", true);
+        window.location.reload();
+      });
+    }
+    essayer();
+  }
+
+  function ouvrir(motDePasse) {
+    if (!choisi) { return; }
+    var demande = new XMLHttpRequest();
+    demande.open("POST", "/api/connexion", true);
+    demande.setRequestHeader("Content-Type", "application/json");
+    demande.onload = function () {
+      var reponse = {};
+      try { reponse = JSON.parse(demande.responseText || "{}"); } catch (e) { reponse = {}; }
+      if (demande.status === 200) {
+        elAttente.classList.add("visible");
+        elCle.classList.remove("visible");
+        attendre();
+        return;
+      }
+      dire(reponse.erreur || "Le profil n'a pas pu s'ouvrir.", true);
+      elCle.classList.add("visible");
+      elMot.focus();
+      elMot.select();
+    };
+    demande.onerror = function () { dire("Le serveur ne répond pas.", true); };
+    demande.send(JSON.stringify({ slug: choisi.slug, mot_de_passe: motDePasse || "" }));
+  }
+
+  elFormulaire.addEventListener("submit", function (evenement) {
+    evenement.preventDefault();
+    ouvrir(elMot.value);
+  });
+  elRetour.addEventListener("click", revenir);
+
+  fetch("/api/profils", { cache: "no-store" }).then(function (r) { return r.json(); })
+    .then(function (donnees) { profils = (donnees && donnees.profils) || []; dessiner(); })
+    .catch(function () { dire("Le serveur ne répond pas.", true); });
+})();
+</script>
+</body></html>

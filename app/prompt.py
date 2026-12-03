@@ -49,6 +49,23 @@ def source():
     return "fichier" if len(_copie()) >= PLANCHER else "code"
 
 
+def personnage():
+    """La ligne d'identité du profil — « Tu t'appelles Marcel, tu es un homme ».
+
+    Elle n'est jamais écrite dans le prompt : le serveur la pose dans l'environnement au
+    moment d'ouvrir un profil, et elle part devant le texte, pour le tour seulement. Sans
+    elle, le modèle reçoit « tu es le miroir » et répond au nom du socle, pas au prénom
+    que la personne a choisi.
+    """
+    return (os.environ.get("MNEMOPTRA_PERSONNAGE") or "").strip()
+
+
+def avec_personnage(texte):
+    """Le texte du prompt précédé de l'identité du profil, s'il y en a une."""
+    ligne = personnage()
+    return (ligne + "\n\n" + texte) if ligne else texte
+
+
 def lire(defaut):
     """Le prompt en vigueur : la copie si elle tient debout, sinon le defaut."""
     copie = _copie()

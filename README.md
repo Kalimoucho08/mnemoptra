@@ -105,6 +105,32 @@ Des règles de conception, tenues dans le code quand c'est possible :
 
 *À venir : choisir, à chaque échange, d'être simplement écouté ou d'être davantage questionné.*
 
+## Plusieurs profils, plusieurs mémoires
+
+Mnemoptra peut porter plusieurs personnes sur la même machine. Un **profil** a un prénom, un
+genre, une voix, un prompt système et une **mémoire** — et deux profils peuvent désigner la
+même mémoire : on change alors de rôle et de voix en gardant les faits.
+
+- la page d'ouverture liste les profils ; un profil peut demander son mot de passe ;
+- l'administration (`/admin`) édite le profil ouvert, sa voix et son prompt ;
+- un profil **superadmin** voit les autres profils, les crée, les ouvre sans leur mot de passe
+  et lève leur verrou ;
+- les prompts système peuvent être partagés : la banque garde des textes nommés, et corriger
+  « Amerigolo » corrige tous les profils qui le désignent ;
+- au premier démarrage, un profil de départ est créé et reprend la mémoire déjà là — aucun
+  fichier n'est déplacé.
+
+Le mot de passe **ne chiffre rien** : c'est un verrou de porte, pas une serrure, et les dossiers
+restent lisibles sur le disque. S'il est oublié, la sortie de secours est une commande :
+
+```bash
+python3 app/motdepasse.py                     # la liste des profils, et qui a un verrou
+python3 app/motdepasse.py --effacer <profil>  # retirer le verrou d'un profil
+```
+
+Une seule session à la fois : changer de profil relance le serveur en place, et deux
+navigateurs ouverts ensemble voient le même profil.
+
 ## Comment ça commence
 
 La mémoire démarre **vide**. Rien n'est pré-rempli, aucun exemple, aucune vie inventée : la
@@ -117,8 +143,8 @@ Il faut Python 3.10 ou plus récent, et rien d'autre : le serveur n'utilise que 
 standard, sans dépendance à installer.
 
 ```bash
-python3 app/serveur.py     # ouvre http://127.0.0.1:8812
-python3 app/verifier.py    # la suite de contrôles : 397 contrôles, 0 échec (mesuré le 02/12/2026)
+python3 app/serveur.py     # ouvre http://127.0.0.1:8812 — la page de connexion d'abord
+python3 app/verifier.py    # la suite de contrôles : 469 contrôles, 0 échec (mesuré le 03/12/2026)
 ```
 
 La première fois, la mémoire est vide : les pages s'ouvrent, il n'y a rien à chercher, et c'est
