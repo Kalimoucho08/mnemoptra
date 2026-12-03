@@ -31,6 +31,7 @@ import json
 import os
 import re
 import secrets
+import sys
 import threading
 import time
 import unicodedata
@@ -197,6 +198,23 @@ def personnage(slug):
 
 
 # -- écriture --------------------------------------------------------------
+RACINE_CODE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
+def dans_le_code(chemin):
+    """Vrai si ce chemin est dans l'arbre du programme — le dépôt public, ou son clone.
+
+    Un profil désigne une mémoire ; cette mémoire est à la personne, donc hors du
+    dossier du programme : ce qui est dans le dépôt part chez tout le monde au
+    prochain envoi. Le 03/12, la tuile du lanceur lançait le serveur depuis le
+    dépôt, et le profil de départ aurait pris la racine du dépôt pour mémoire.
+    """
+    if not chemin:
+        return False
+    chemin = os.path.abspath(os.path.expanduser(str(chemin)))
+    return chemin == RACINE_CODE or chemin.startswith(RACINE_CODE + os.sep)
+
+
 def _verifier_champs(nom=None, genre=None, moteur=None, prompt=None):
     if nom is not None and not (nom or "").strip():
         return "il faut un prénom"
@@ -223,6 +241,9 @@ def creer(nom, genre="n", superadmin=False, mot_de_passe="", prompt=SOCLE,
     base = os.path.join(DOSSIER_PROFILS, slug)
     memoire = os.path.abspath(memoire or os.path.join(base, "memoire"))
     donnees = os.path.abspath(donnees or os.path.join(base, "donnees"))
+    if dans_le_code(memoire):
+        return False, ("la mémoire d'un profil ne vit pas dans le dossier du programme : "
+                       "donne-lui un dossier à part, il ne partira pas avec le code"), ""
     for dossier in (memoire, donnees):
         try:
             os.makedirs(dossier, exist_ok=True)
@@ -271,6 +292,9 @@ def modifier(slug, **champs):
             valeur = bool(valeur)
         elif champ in ("memoire", "donnees"):
             valeur = os.path.abspath(valeur)
+            if champ == "memoire" and dans_le_code(valeur):
+                return False, ("la mémoire d'un profil ne vit pas dans le dossier du "
+                               "programme : donne-lui un dossier à part")
         profil[champ] = valeur
     if nouveau_slug != slug:
         registre["profils"][nouveau_slug] = profil
@@ -381,20 +405,54 @@ def environnement(slug):
     return env
 
 
-def amorcer(memoire=None, donnees=None):
-    """Le profil de départ, s'il n'y en a aucun. Rend son slug (ou "" si échec).
+def _porte_une_memoire(dossier):
+    """Vrai si ce dossier porte déjà une mémoire : un fichier sous un « memoire… ».
 
-    Il reprend la mémoire d'aujourd'hui : la racine du dépôt d'un côté, les données
-    de la personne de l'autre. Aucun fichier ne bouge — c'est la promesse faite à
-    l'oral le 03/12/2026.
+    Les noms comptent : memoire/, memoire-vivante/, memoire-etendue/, les
+    conversations. C'est ce qui distingue une instance qui a déjà vécu (Miroir, dont
+    le dépôt privé EST la mémoire) d'une installation neuve.
+    """
+    try:
+        enfants = os.listdir(dossier)
+    except OSError:
+        return False
+    for nom in enfants:
+        if not nom.startswith("memoire"):
+            continue
+        chemin = os.path.join(dossier, nom)
+        if os.path.isfile(chemin):
+            return True
+        for _, _, fichiers in os.walk(chemin):
+            if fichiers:
+                return True
+    return False
+
+
+def amorcer(memoire=None, donnees=None):
+    """Le profil de départ, s'il n'y en a aucun. Rend son slug, ou "" s'il n'y a rien à faire.
+
+    Trois cas, et deux précautions :
+    - une racine désignée hors du programme (le lanceur la donne) : le profil la
+      reprend telle quelle, aucun fichier ne bouge ;
+    - la racine du programme **porte déjà une mémoire** (une instance privée comme
+      Miroir vit dans son propre dépôt) : on ne crée rien, et on le dit sur la sortie
+      d'erreur. Créer un profil qui bascule la racine rendrait cette mémoire invisible
+      du jour au lendemain — c'est le seul geste irréversible de cette affaire ;
+    - sinon, installation neuve : la mémoire du profil naît **hors du programme**.
     """
     if _lire()["profils"]:
         return ""
-    racine = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    racine = memoire or os.environ.get("MNEMOPTRA_RACINE") or RACINE_CODE
+    if dans_le_code(racine):
+        if _porte_une_memoire(racine):
+            sys.stderr.write("[profil] rien de créé : %s porte déjà une mémoire, et elle "
+                             "reste la racine de ce serveur.\n" % racine)
+            return ""
+        racine = os.path.join(os.path.expanduser("~/.local/share/mnemoptra"), "memoire")
     ok, message, slug = creer(
         "Miroir", genre="n", superadmin=True, mot_de_passe="",
         prompt=SOCLE, moteur=MOTEUR_DEFAUT,
-        memoire=memoire or racine, donnees=donnees or _DOSSIER_DONNEES)
+        memoire=racine, donnees=donnees or _DOSSIER_DONNEES)
     return slug if ok else ""
 
 

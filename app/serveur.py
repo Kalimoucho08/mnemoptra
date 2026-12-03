@@ -106,6 +106,16 @@ def _relancer(env, delai=0.0):
         _partir()
 
 
+def _porte_ouverte():
+    """La porte des profils n'existe que s'il y a des profils.
+
+    Sans registre, la maison reste ouverte exactement comme avant : ajouter un
+    profil ne doit pas fermer une porte que personne n'a demandée — Miroir, qui vit
+    dans son propre dépôt et ne veut pas de profils, garde son comportement.
+    """
+    return bool(profils.lister()) and not profils.courant()
+
+
 def _env_sans_profil():
     """L'environnement du processus, débarrassé des chemins d'un profil.
 
@@ -670,7 +680,7 @@ class Mnemoptra(BaseHTTPRequestHandler):
         # Sans profil ouvert, il n'y a rien à servir. La page de connexion est la seule
         # porte, et elle n'a besoin que de la liste des prénoms. Une API répond 401 :
         # une page qui reçoit du HTML à la place d'un JSON échoue en silence.
-        if not profils.courant():
+        if _porte_ouverte():
             if chemin in ("/connexion", "/"):
                 return self._statique("/connexion.html")
             if chemin == "/api/profils":
@@ -906,7 +916,7 @@ class Mnemoptra(BaseHTTPRequestHandler):
     def _router_post(self):
         if not self._hote_ok() or not self._origine_ok():
             return self._refus()
-        if not profils.courant():
+        if _porte_ouverte():
             if urlparse(self.path).path == "/api/connexion":
                 return self._connexion()
             return self._json(401, {"ferme": True})

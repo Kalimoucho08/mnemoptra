@@ -1497,6 +1497,74 @@ def lu_du_processus(processus):
         return None
 
 
+def test_porte():
+    """La porte n'existe que s'il y a des profils — et elle ne bascule jamais une mémoire.
+
+    Deux protections, chacune payée d'une réflexion le 03/12 : une instance qui vit dans
+    son propre dépôt (Miroir) ne doit pas se retrouver derrière une page de connexion
+    qu'elle n'a pas demandée, et le profil de départ ne doit pas prendre une mémoire déjà
+    en place pour la remplacer ailleurs. Ce second geste serait irréversible et muet.
+    """
+    print("\n-- la porte des profils --")
+    anciens = dict(profils._lire()["profils"])
+    profils._ecrire({"profils": {}})          # un registre vide, comme une instance neuve
+    processus = None
+    journal = None
+    try:
+        slug = profils.amorcer(memoire=profils.RACINE_CODE)
+        verifier("devant une mémoire en place, le profil de départ ne se crée pas",
+                 slug == "" and not profils.lister(), slug)
+        verifier("et la mémoire du programme est toujours là",
+                 profils._porte_une_memoire(profils.RACINE_CODE) is True)
+
+        neuf = tempfile.mkdtemp(prefix="mnemoptra-neuf-")
+        try:
+            slug = profils.amorcer(memoire=os.path.join(neuf, "memoire"),
+                                   donnees=os.path.join(neuf, "donnees"))
+            profil = profils.lire(slug)
+            verifier("sur une installation neuve, le profil de départ se crée", bool(slug), slug)
+            verifier("sa mémoire est hors du programme",
+                     bool(profil.get("memoire"))
+                     and not profils.dans_le_code(profil.get("memoire")))
+            verifier("il est superadmin", profil.get("superadmin") is True)
+        finally:
+            shutil.rmtree(neuf, ignore_errors=True)
+
+        # Sans aucun profil, le serveur reste la maison d'avant : le miroir, pas la porte.
+        profils._ecrire({"profils": {}})
+        port = port_libre()
+        journal = tempfile.NamedTemporaryFile(mode="w+", suffix=".log", delete=False)
+        environnement = dict(os.environ, MNEMOPTRA_VEILLE_SECONDES="3600",
+                             MNEMOPTRA_SANS_RESEAU="1", MNEMOPTRA_SENS="non",
+                             MNEMOPTRA_PYTHON_VOIX=os.path.join(BAC_PROFILS, "pas-de-voix"))
+        for cle_env in ("MNEMOPTRA_PROFIL", "MNEMOPTRA_PROFIL_APPLIQUE"):
+            environnement.pop(cle_env, None)
+        processus = subprocess.Popen(
+            [sys.executable, "-u", os.path.join(APP, "serveur.py"), "--port", str(port)],
+            stdout=journal, stderr=subprocess.STDOUT, env=environnement)
+        base = "http://127.0.0.1:%d" % port
+        verifier("sans registre, le serveur répond", attendre(base + "/") == 200)
+        page = urllib.request.urlopen(base + "/", timeout=8).read().decode("utf-8", "replace")
+        verifier("la racine sert le miroir, pas la porte",
+                 'id="reponse"' in page and "Qui parle" not in page, page[:80])
+        try:
+            with urllib.request.urlopen(base + "/api/etat", timeout=8) as reponse:
+                verifier("et l'API reste ouverte", reponse.status == 200)
+        except urllib.error.HTTPError as erreur:
+            verifier("et l'API reste ouverte", False, str(erreur.code))
+    finally:
+        if processus is not None:
+            processus.terminate()
+            try:
+                processus.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                processus.kill()
+        if journal is not None:
+            journal.close()
+            os.unlink(journal.name)
+        profils._ecrire({"profils": anciens})
+
+
 def test_connexion():
     """La porte : sans profil ouvert, il n'y a rien à servir.
 
@@ -3252,6 +3320,35 @@ def test_profils():
     verifier("un profil inconnu ne se distingue pas d'un mauvais mot de passe",
              profils.connexion("personne", "x")[1] == profils.connexion(marcel, "trois")[1])
 
+    # Une mémoire dans le dossier du programme partirait chez tout le monde au prochain
+    # envoi : c'est le dépôt public. Le refus est net, et il ne crée rien.
+    dans_le_depot = os.path.join(profils.RACINE_CODE, "memoire")
+    ok, message, slug = profils.creer("Public", memoire=dans_le_depot)
+    verifier("une mémoire dans le dossier du programme est refusée",
+             ok is False and "programme" in message, message)
+    verifier("et le refus ne crée aucun profil", len(profils.lister()) == avant + 2)
+    ok, message = profils.modifier(marcel2, memoire=dans_le_depot)
+    verifier("on ne déplace pas non plus une mémoire dans le programme", ok is False, message)
+    verifier("le dossier du programme est reconnu",
+             profils.dans_le_code(os.path.join(profils.RACINE_CODE, "app")))
+    verifier("un dossier voisin ne l'est pas",
+             not profils.dans_le_code(os.path.join(bac, "memoire")))
+
+    # Ce qui distingue une instance qui a déjà vécu d'une installation neuve : les
+    # fichiers sous un « memoire… ». Sans ce tri, le premier lancement basculerait la
+    # racine d'une instance existante, et sa mémoire deviendrait invisible.
+    neuf = tempfile.mkdtemp(prefix="mnemoptra-memoire-")
+    try:
+        verifier("un dossier vide ne porte pas de mémoire",
+                 not profils._porte_une_memoire(neuf))
+        os.makedirs(os.path.join(neuf, "memoire-vivante"))
+        with open(os.path.join(neuf, "memoire-vivante", "fiche.md"), "w", encoding="utf-8") as flux:
+            flux.write("une fiche")
+        verifier("un fichier sous memoire-vivante en est une",
+                 profils._porte_une_memoire(neuf))
+    finally:
+        shutil.rmtree(neuf, ignore_errors=True)
+
     # Cinq essais manqués, une pause : un verrou qui cède au centième essai n'en est pas
     # un, un verrou qui ne lasse jamais serait une serrure.
     for _ in range(profils.ESSAIS_MAX):
@@ -3413,6 +3510,7 @@ if __name__ == "__main__":
     test_silence_ne_ferme_pas()
     test_profils()
     test_banque()
+    test_porte()
     test_connexion()
     test_serveur()
     test_ingerer()
