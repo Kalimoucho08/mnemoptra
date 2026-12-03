@@ -6,7 +6,7 @@ en une fois (tmp puis rename), et n'est jamais relu pour y chercher des secrets.
 
 Les quatre voix viennent de kyutai/tts-voices, corpus français cml-tts/fr :
 mesurées le 02/12/2026 à 178, 201, 215 et 234 Hz. La médium est la voix par
-défaut — c'est celle que Jérôme a gardée pour Mnemoptra.
+défaut — c'est celle qui est retenue pour Mnemoptra.
 """
 import json
 import os
